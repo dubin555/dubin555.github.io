@@ -1,0 +1,897 @@
+<!DOCTYPE html><html lang="zh-CN" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Blob Stream：架构、读写原理与 Kafka 对照 | 技术笔记</title><link rel="canonical" href="https://dubin555.github.io/zh/data-infra/storage/blob-stream/"/><link rel="alternate" hreflang="zh-CN" href="https://dubin555.github.io/zh/data-infra/storage/blob-stream/"/><link rel="alternate" hreflang="en" href="https://dubin555.github.io/en/data-infra/storage/blob-stream/"/><link rel="alternate" hreflang="x-default" href="https://dubin555.github.io/zh/data-infra/storage/blob-stream/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.1"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Blob Stream：架构、读写原理与 Kafka 对照"/><meta property="og:type" content="article"/><meta property="og:url" content="https://dubin555.github.io/zh/data-infra/storage/blob-stream/"/><meta property="og:locale" content="zh-CN"/><meta property="og:description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><meta property="og:site_name" content="技术笔记"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.fQyEdnf0.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>跳转到内容</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/zh" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>技术笔记</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;搜索&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="搜索" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>搜索</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="搜索" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>取消</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CIcUPm-U.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择主题</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>深色</option><option value="light" data-astro-cid-2z5xp7gb>浅色</option><option value="auto" selected data-astro-cid-2z5xp7gb>自动</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择语言</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/data-infra/storage/blob-stream/" selected data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/data-infra/storage/blob-stream/" data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="主要" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>菜单</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="1qjqusy" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>大数据与 Data Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM 数据处理</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/pretraining-data-cleaning-overview/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>大模型预训练数据清洗全景</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/fineweb-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FineWeb：网页预训练数据清洗管线详解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/laion-5b/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LAION-5B 论文笔记：数据构建、清洗与代码实践</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/datatrove-source-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataTrove 源码笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/vitra-egocentric-video/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VITRA：第一视角视频到具身训练数据的代码讲解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/omnibehavior/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OmniBehavior 研读笔记：用户行为模拟评测与 Lance 数据构建</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DCLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM 数据处理流程讲解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM 数据消融实验学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-exp-data/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM exp_data：Dataset、Model 与 Eval 的引用关系</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DataFlow</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflow-rayorch/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow、DataFlow-MM 与 RayOrch：原理与设计</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflow-mm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow-MM：多模态数据框架的设计模式</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflex/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlex：数据选择与数据混合</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>K8s 相关</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/kubernetes/kueue-queueing-preemption-webhook/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kueue：作用、排队、抢占与 Webhook 工作原理</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/kubernetes/skypilot-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SkyPilot 源码深度解析：从用户请求到云端执行全链路</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>数据存储</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/lance-iceberg-lakehouse/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>From BI to AI: Lance × Iceberg 双格式 Lakehouse</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/iceberg-from-hive/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>从 Hive 表格式的局限理解 Iceberg</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/curvine-cache/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Curvine：缓存原理、读写路径与应用接入</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/blob-stream/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Blob Stream：架构、读写原理与 Kafka 对照</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>元数据</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/databricks-semantic-layer/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building the Semantic Layer on Databricks — 解析与引申</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Apache Ossie</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/apache-ossie/apache-ossie/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/apache-ossie/ossie-ontology-spec/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie Ontology 规范（中译）</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>计算引擎</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/daft-architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Daft 架构导览：从 Python DataFrame 到 Swordfish</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/smallpond-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>smallpond 源码笔记：DataFrame、Ray 与 DuckDB</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/structured-streaming-platform-2018/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>基于 Structured Streaming 的实时作业平台（2018 旧博客）</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>可观测性与 ML 平台</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/observability-ml-platform/uber-michelangelo-prediction-logging/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Uber Michelangelo：Prediction Logging 与模型监控</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/observability-ml-platform/aliyun-aiops-challenge-2025/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>2025 阿里云 AIOps 挑战赛满分方案解读</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>观点与思考</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/opinions/ai-native-data-value/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>AI Native 企业与大数据价值清算</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>沙箱</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="12"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/sandbox/langgraph-code-agent-security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Code Agent 的安全</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>评测</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="13"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/paper-measuring-agents-in-production/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：Measuring Agents in Production</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/paper-mt-bench-chatbot-arena/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：MT-Bench 与 Chatbot Arena（LLM-as-a-Judge）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/ultrarag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>UltraRAG：RAG 评估框架解析</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>合成数据</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="14"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/dataarc-syndata-toolkit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataArc-SynData-Toolkit：合成数据与蒸馏工具包</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-datachef/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：DataChef，用 RL 自动生成数据配方</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-astra/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：ASTRA，自动合成 Agent 轨迹与强化学习环境</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SynthVision：医学 VQA 合成数据复现与实验</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-autoforge/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：AutoForge，Agent 强化学习环境自动合成</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>后训练</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="15"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/ppo-grpo-dpo/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>PPO、GRPO、DPO 理论推导</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/grpo-faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GRPO 常见问题解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/verl-grpo-pitfalls/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>veRL GRPO 训练踩坑记录</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/distillation-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>蒸馏消融实验：DeepSeek-R1 与 QwQ-32B 作为 Teacher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/agent-lightning/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent Lightning 项目心得</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pi + Slime + ShopSimulator：Agent RL 训练实验报告</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/rl-tic-tac-toe/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>强化学习入门：井字棋</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM 相关</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="16"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="17"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openmanus-source-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus 源码解析（一）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openmanus-source-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus 源码解析（二）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/trae-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent 时代的探索与 Trae Agent 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/langgraph-agent-tracing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Agent 轨迹记录与分布式追踪</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/hf-agent-course-unit1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hugging Face Agent 课程 Unit 1 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/imo-solver-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>IMO 解题智能体框架</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/anthropic-long-running-harness/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Anthropic 长时间运行 Agent 的 Harness 设计</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/mcp-zero/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>MCP-Zero：大量 MCP 工具的调用方案</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/clickhouse-mcp-server/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>从零实现 ClickHouse MCP Server</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/agentic-data-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agentic Data Protocol（ADP）协议详解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/long-context-multi-turn/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>多轮对话上下文过长的解决方案</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/prompt-engineering-outdated/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>提示词工程过时了吗</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/vanna-text2sql/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Vanna：老牌 Text2SQL 实现解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openai-data-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenAI 内部数据 Agent 解读</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>RAG</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="18"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/lightrag-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LightRAG 源码剖析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/faiss/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAISS 向量检索学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/deepsearcher/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DeepSearcher 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/rag-long-doc-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG 长文解析（下）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/rag-long-doc-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG 长文解析（上）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/youtu-graphrag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Youtu-GraphRAG 源码问题记录</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>模型基础</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="19"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/micrograd/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>micrograd 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/nanogpt-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoGPT 解析（一）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/nanovlm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoVLM 学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/diffusion-minimal-unet/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Diffusion 入门：从最简 UNet 开始</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/onetrans/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OneTrans 学习笔记</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>推理与部署</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="20"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/inference/vllm-inference-flow/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>vLLM 源码浅析（一）：推理流程</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/inference/voxemw-voice-avatar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VoxEMW：实时语音数字人架构与数据流</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/zh/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>关于我</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择主题</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>深色</option><option value="light" data-astro-cid-2z5xp7gb>浅色</option><option value="auto" selected data-astro-cid-2z5xp7gb>自动</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择语言</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/data-infra/storage/blob-stream/" selected data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/data-infra/storage/blob-stream/" data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>本页内容<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>概述</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#阅读路线" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>阅读路线</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-系统解决什么问题谁执行什么" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. 系统解决什么问题，谁执行什么</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-用一个例子串起多请求多分区多-topic-写入" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. 用一个例子串起多请求、多分区、多 Topic 写入</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-s3-和-dynamodb-中的实际数据" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. S3 和 DynamoDB 中的实际数据</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-s3-对象可以当作一个文件理解但分区不是目录" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 S3 对象可以当作一个文件理解，但分区不是目录</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-dynamodb-记录是什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 DynamoDB 记录是什么</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-四张表与写入者" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 四张表与写入者</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-部署服务发现和客户端连接" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. 部署、服务发现和客户端连接</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-是否必须-kubernetesbroker-是什么资源" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 是否必须 Kubernetes，Broker 是什么资源</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-谁调用-kubernetes-api凭什么访问" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 谁调用 Kubernetes API，凭什么访问</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#43-servicewriter_id-与路由各做什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.3 Service、writer_id 与路由各做什么</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-broker-怎样协调写入" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Broker 怎样协调写入</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#51-租约是数据库记录不是-s3-的锁" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.1 租约是数据库记录，不是 S3 的锁</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#52-从-dynamodb-批量预留在内存中分配序号" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.2 从 DynamoDB 批量预留，在内存中分配序号</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#53-序号顺序上传顺序索引发布顺序" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.3 序号顺序、上传顺序、索引发布顺序</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#54-什么时候算发送成功失败为什么可能重复" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.4 什么时候算发送成功，失败为什么可能重复</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-consumer-怎样找到并拉取消息" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. Consumer 怎样找到并拉取消息</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-先查位置再读正文解压发生在-consumer" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 先查位置，再读正文；解压发生在 Consumer</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-dynamodb-到底靠什么加速查询" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 DynamoDB 到底靠什么加速查询</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#63-pull-是有等待和容量控制的轮询" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.3 Pull 是有等待和容量控制的轮询</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#64-broker-缓存哪些东西" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.4 Broker 缓存哪些东西</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#65-直接存储回退的边界" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.5 直接存储回退的边界</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-消费进度由谁保存如何关联消息索引" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. 消费进度由谁保存，如何关联消息索引</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#71-处理暂存进度持久化进度是三步" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.1 处理、暂存进度、持久化进度是三步</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#72-本例的进度记录" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.2 本例的进度记录</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#73-重启为什么能高效续读" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.3 重启为什么能高效续读</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#74-多个-consumer-如何分工" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.4 多个 Consumer 如何分工</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-为什么要分区为什么有-writer_id" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. 为什么要分区，为什么有 writer_id</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-分区提供稳定身份和并行单位" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 分区提供稳定身份和并行单位</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-为什么当前让一个分区由一个-broker-接受写入" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 为什么当前让一个分区由一个 Broker 接受写入</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#83-随机选-broker-能不能做" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.3 随机选 Broker 能不能做</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#84-writer_id-的作用与配置来源" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.4 writer_id 的作用与配置来源</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-核心约束故障和成本边界" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. 核心约束、故障和成本边界</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#91-协议为何有这些约束" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.1 协议为何有这些约束</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#92-时间为什么进入正确性条件" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.2 时间为什么进入正确性条件</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#93-租约有效不等于旧进程永远不能晚发布" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.3 租约有效不等于旧进程永远不能晚发布</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#94-常见故障到什么程度" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.4 常见故障到什么程度</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-kafka-对照副本元信息和-offset" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. Kafka 对照：副本、元信息和 offset</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#101-kafka-为什么也按分区找特定-broker" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>10.1 Kafka 为什么也按分区找特定 Broker</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#102-全部副本失效会怎样谁决定新-leader" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>10.2 全部副本失效会怎样，谁决定新 Leader</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#103-kafka-的几种-offset-放在哪里怎么同步" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>10.3 Kafka 的几种 offset 放在哪里、怎么同步</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-代码模块配置和观测入口" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. 代码模块、配置和观测入口</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#111-内部模块与进程的对应" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.1 内部模块与进程的对应</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#112-与理解机制有关的默认值" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.2 与理解机制有关的默认值</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-常见问题的直接答案" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. 常见问题的直接答案</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#三分钟复述" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>三分钟复述</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-事实核对入口" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. 事实核对入口</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">本页内容</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>概述</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#阅读路线" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>阅读路线</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-系统解决什么问题谁执行什么" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. 系统解决什么问题，谁执行什么</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-用一个例子串起多请求多分区多-topic-写入" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. 用一个例子串起多请求、多分区、多 Topic 写入</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-s3-和-dynamodb-中的实际数据" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. S3 和 DynamoDB 中的实际数据</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-s3-对象可以当作一个文件理解但分区不是目录" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 S3 对象可以当作一个文件理解，但分区不是目录</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-dynamodb-记录是什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 DynamoDB 记录是什么</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-四张表与写入者" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 四张表与写入者</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-部署服务发现和客户端连接" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. 部署、服务发现和客户端连接</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-是否必须-kubernetesbroker-是什么资源" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 是否必须 Kubernetes，Broker 是什么资源</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-谁调用-kubernetes-api凭什么访问" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 谁调用 Kubernetes API，凭什么访问</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#43-servicewriter_id-与路由各做什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.3 Service、writer_id 与路由各做什么</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-broker-怎样协调写入" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Broker 怎样协调写入</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#51-租约是数据库记录不是-s3-的锁" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.1 租约是数据库记录，不是 S3 的锁</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#52-从-dynamodb-批量预留在内存中分配序号" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.2 从 DynamoDB 批量预留，在内存中分配序号</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#53-序号顺序上传顺序索引发布顺序" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.3 序号顺序、上传顺序、索引发布顺序</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#54-什么时候算发送成功失败为什么可能重复" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.4 什么时候算发送成功，失败为什么可能重复</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-consumer-怎样找到并拉取消息" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. Consumer 怎样找到并拉取消息</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-先查位置再读正文解压发生在-consumer" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 先查位置，再读正文；解压发生在 Consumer</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-dynamodb-到底靠什么加速查询" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 DynamoDB 到底靠什么加速查询</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#63-pull-是有等待和容量控制的轮询" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.3 Pull 是有等待和容量控制的轮询</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#64-broker-缓存哪些东西" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.4 Broker 缓存哪些东西</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#65-直接存储回退的边界" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.5 直接存储回退的边界</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-消费进度由谁保存如何关联消息索引" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. 消费进度由谁保存，如何关联消息索引</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#71-处理暂存进度持久化进度是三步" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.1 处理、暂存进度、持久化进度是三步</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#72-本例的进度记录" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.2 本例的进度记录</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#73-重启为什么能高效续读" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.3 重启为什么能高效续读</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#74-多个-consumer-如何分工" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.4 多个 Consumer 如何分工</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-为什么要分区为什么有-writer_id" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. 为什么要分区，为什么有 writer_id</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-分区提供稳定身份和并行单位" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 分区提供稳定身份和并行单位</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-为什么当前让一个分区由一个-broker-接受写入" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 为什么当前让一个分区由一个 Broker 接受写入</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#83-随机选-broker-能不能做" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.3 随机选 Broker 能不能做</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#84-writer_id-的作用与配置来源" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.4 writer_id 的作用与配置来源</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-核心约束故障和成本边界" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. 核心约束、故障和成本边界</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#91-协议为何有这些约束" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.1 协议为何有这些约束</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#92-时间为什么进入正确性条件" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.2 时间为什么进入正确性条件</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#93-租约有效不等于旧进程永远不能晚发布" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.3 租约有效不等于旧进程永远不能晚发布</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#94-常见故障到什么程度" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.4 常见故障到什么程度</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-kafka-对照副本元信息和-offset" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. Kafka 对照：副本、元信息和 offset</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#101-kafka-为什么也按分区找特定-broker" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>10.1 Kafka 为什么也按分区找特定 Broker</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#102-全部副本失效会怎样谁决定新-leader" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>10.2 全部副本失效会怎样，谁决定新 Leader</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#103-kafka-的几种-offset-放在哪里怎么同步" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>10.3 Kafka 的几种 offset 放在哪里、怎么同步</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-代码模块配置和观测入口" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. 代码模块、配置和观测入口</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#111-内部模块与进程的对应" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.1 内部模块与进程的对应</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#112-与理解机制有关的默认值" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.2 与理解机制有关的默认值</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-常见问题的直接答案" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. 常见问题的直接答案</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#三分钟复述" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>三分钟复述</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-事实核对入口" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. 事实核对入口</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="zh-CN" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Blob Stream：架构、读写原理与 Kafka 对照</h1><p class="note-date" data-astro-cid-u72m6wot>写于 <time datetime="2026-11-28" data-astro-cid-u72m6wot>2026-11-28</time></p></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>Blob Stream 将消息正文交给 S3 持久化，将位置索引、写入归属和消费进度交给 DynamoDB。Broker 在内存中组批、分配序号、协调索引发布并提供读取缓存；Producer 和 Consumer 是嵌入业务进程的 Rust 库。它追求高吞吐和较低存储、请求及网络成本，接受组批等待和至少一次交付。</p>
+<p>理解它最重要的三条关系是：<strong>一个 Broker 可以负责多个分区；一个 S3 对象可以包含多个分区和多个 Topic；消费进度按消费组和分区保存，与消息索引不是逐行一一对应。</strong></p>
+<div class="sl-heading-wrapper level-h2"><h2 id="阅读路线">阅读路线</h2><a class="sl-anchor-link" href="#阅读路线"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “阅读路线”</span></a></div>
+<ol>
+<li>角色与问题</li>
+<li>同一个例子的完整写入</li>
+<li>S3 与 DynamoDB 究竟保存什么</li>
+<li>部署、发现和请求路由</li>
+<li>写入权、序号、成功确认</li>
+<li>查询、拉取、解压和缓存</li>
+<li>消费进度、消费组和恢复</li>
+<li>分区与 writer_id 的必要性</li>
+<li>约束与故障边界</li>
+<li>Kafka 的对应机制</li>
+<li>实现模块与配置</li>
+<li>追问速查与复述</li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="1-系统解决什么问题谁执行什么">1. 系统解决什么问题，谁执行什么</h2><a class="sl-anchor-link" href="#1-系统解决什么问题谁执行什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. 系统解决什么问题，谁执行什么”</span></a></div>
+<p>业务不断产生消息，处理程序需要持续读取，故障后还要知道哪些已经处理。如果只把文件上传到 S3，持久化有了，但路由、消息位置查找、并行分工、恢复位置和失败重试仍需要实现。Blob Stream 补齐这些能力。</p>
+<p>它把大量小消息合并成较大的不可变对象，用索引定位对象中的消息批次，用有期限的所有权和消费进度管理协作。这能减少逐条存储和逐条查询的开销；实际收益取决于消息规模、组批程度、读取复用和部署方式。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>实际形态</th>
+<th>职责、输入和输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer</td>
+<td>发送方业务进程中的 Rust 库</td>
+<td>接收 Topic、key、payload、事件时间；组批并通过 gRPC 发送，向调用方返回逐条结果</td>
+</tr>
+<tr>
+<td>Broker</td>
+<td>独立 Rust 服务进程</td>
+<td>接收写入、管理分区写入权和序号、上传 S3、写 DynamoDB 索引；也响应读取并复用缓存</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td>处理方业务进程中的 Rust 库</td>
+<td>拉取索引和消息、解压校验、交付给业务、协调消费分工并提交已处理位置</td>
+</tr>
+<tr>
+<td>业务处理代码</td>
+<td>调用 Consumer 的应用代码</td>
+<td>决定拿到消息后做什么；只有它知道订单统计、数据库更新等业务是否完成</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>外部对象存储服务</td>
+<td>保存消息正文，不负责决定谁可写哪个消息分区</td>
+</tr>
+<tr>
+<td>DynamoDB</td>
+<td>外部数据库服务</td>
+<td>保存 Broker/Consumer 写入的索引、租约、成员与进度记录</td>
+</tr>
+<tr>
+<td>服务发现</td>
+<td>库代码＋静态配置或 Kubernetes API</td>
+<td>提供 Broker 节点身份和地址列表，客户端缓存后计算路由</td>
+</tr>
+</tbody>
+</table>
+<p>Topic 是消息分类名称，例如 <code dir="auto">orders</code>。分区是 Topic 内具有独立序号和进度的一条消息流，用整数标识。消息 offset 是流内序号；对象内 byte offset 是字节位置，两者不能混用。</p>
+<p>payload 就是业务消息正文的字节，例如订单 JSON；key 是发送方提供的分组标识，例如订单号，用来选择分区。消费组是一组共同处理某个 Topic 的 Consumer，以 <code dir="auto">group_id</code> 命名；同组分工，不同组可以各自处理同一份消息。<code dir="auto">member_id</code> 标识组内的具体消费者成员。</p>
+<p>Broker 没有本地持久化日志，不等于没有状态：内存中有缓冲、序号分配器、租约视图、并发上传状态和读取缓存。持久化状态由 S3、DynamoDB 承担，因此 Broker 重建不要求挂回原来的数据盘。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="2-用一个例子串起多请求多分区多-topic-写入">2. 用一个例子串起多请求、多分区、多 Topic 写入</h2><a class="sl-anchor-link" href="#2-用一个例子串起多请求多分区多-topic-写入"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. 用一个例子串起多请求、多分区、多 Topic 写入”</span></a></div>
+<p>先假设只有一组 Broker，<code dir="auto">writer_id = 0</code>，两个 Topic 都配置 <code dir="auto">partition_count = 4</code>、<code dir="auto">num_writers = 1</code>。此时逻辑分区与实际读写分区一一对应。第 8 节再讨论多组部署。</p>
+<p>假设 Broker A 当前负责 <code dir="auto">orders</code> 分区 0、2 和 <code dir="auto">payments</code> 分区 1、2，Broker B 负责另外四个分区。本轮 A 负责的 <code dir="auto">payments/1</code> 没有新消息。</p>
+<p>四个 Producer 的请求都被路由到 A：</p>
+<table>
+<thead>
+<tr>
+<th>请求</th>
+<th>Topic / 分区</th>
+<th>消息数 {align=“right”}</th>
+<th>A 分配的序号，示意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer 甲</td>
+<td>orders / 0</td>
+<td>2 {align=“right”}</td>
+<td>100～101</td>
+</tr>
+<tr>
+<td>Producer 乙</td>
+<td>orders / 0</td>
+<td>3 {align=“right”}</td>
+<td>102～104</td>
+</tr>
+<tr>
+<td>Producer 丙</td>
+<td>orders / 2</td>
+<td>4 {align=“right”}</td>
+<td>500～503</td>
+</tr>
+<tr>
+<td>Producer 丁</td>
+<td>payments / 2</td>
+<td>5 {align=“right”}</td>
+<td>900～904</td>
+</tr>
+</tbody>
+</table>
+<p>这些请求的正常执行过程如下：</p>
+<ol>
+<li><strong>Producer 库组批。</strong> 按 <code dir="auto">(Topic, 实际分区编号)</code> 缓冲，按大小或时间条件封批；发往同一 Broker 的多个分区批次还能装入一次 <code dir="auto">ProduceBatches</code> RPC。</li>
+<li><strong>Producer 库查内存路由并发送。</strong> 它不为每条消息重新调用 Kubernetes API。</li>
+<li><strong>Broker A 校验请求。</strong> 确认 Topic、分区、内存容量和当前写入资格，取得或确认有效租约，必要时预留序号。</li>
+<li><strong>A 在内存中积累数据。</strong> 为各批次分配序号并保留等待完成的请求。此时还没有返回写入成功。</li>
+<li><strong>A 形成存储批次。</strong> 假设四个请求都被选进同一刷写计划：甲、乙的消息合为 <code dir="auto">orders/0</code> 的五条消息批次；另有 <code dir="auto">orders/2</code> 和 <code dir="auto">payments/2</code> 两个批次。</li>
+<li><strong>A 分别序列化、压缩三个批次，再拼接。</strong> 假设未触及对象大小等拆分条件，形成一个 S3 对象 X。</li>
+<li><strong>A 上传对象 X。</strong> S3 确认上传成功后，A 才发布对应的位置索引。</li>
+<li><strong>A 向 DynamoDB 写两条消息索引。</strong> 一条描述 X 中的 <code dir="auto">orders</code>，一条描述 X 中的 <code dir="auto">payments</code>；具体字段见下一节。</li>
+<li><strong>A 返回批次结果，Producer 库返回调用结果。</strong> 对应对象和 Topic 索引持久化成功后，相关分区批次才成功。<code dir="auto">ProducerAck</code> 包含 Topic、实际分区编号和尝试次数，当前接口不返回 Broker 分配的消息序号。</li>
+</ol>
+<p>这里是 <strong>4 个 Producer 请求、3 个存储批次、1 个 S3 对象、2 条消息索引记录</strong>。请求、批次、对象、索引行之间没有一一对应关系。容量限制等条件可能把一次刷写拆成多个对象；对象上传也可以并发，不能把这个示例理解成固定的一次请求对应一次上传。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="3-s3-和-dynamodb-中的实际数据">3. S3 和 DynamoDB 中的实际数据</h2><a class="sl-anchor-link" href="#3-s3-和-dynamodb-中的实际数据"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. S3 和 DynamoDB 中的实际数据”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="31-s3-对象可以当作一个文件理解但分区不是目录">3.1 S3 对象可以当作一个文件理解，但分区不是目录</h3><a class="sl-anchor-link" href="#31-s3-对象可以当作一个文件理解但分区不是目录"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.1 S3 对象可以当作一个文件理解，但分区不是目录”</span></a></div>
+<p>一个对象由 bucket 和 key 定位。Blob Stream 自动生成的 key 形状是：</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">&lt;可选前缀&gt;/shared/&lt;窗口起始秒&gt;/&lt;Segment编号&gt;.zst</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="<可选前缀>/shared/<窗口起始秒>/<Segment编号>.zst"><div></div></button></div></figure></div>
+<p>不压缩时扩展名为 <code dir="auto">.bin</code>。前缀是部署配置；自动生成的后半段不按 Topic 或消息分区建目录。对象写好后保持不变，后续消息生成新对象。</p>
+<p>对象 X 的字节排列可以是下面这样，长度仅作示意：</p>
+<table>
+<thead>
+<tr>
+<th>字节范围，左闭右开</th>
+<th>内容</th>
+<th>解压后的消息数 {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">[0, 120)</code></td>
+<td>orders/0 的独立压缩批次，来自甲和乙</td>
+<td>5 {align=“right”}</td>
+</tr>
+<tr>
+<td><code dir="auto">[120, 300)</code></td>
+<td>orders/2 的独立压缩批次，来自丙</td>
+<td>4 {align=“right”}</td>
+</tr>
+<tr>
+<td><code dir="auto">[300, 540)</code></td>
+<td>payments/2 的独立压缩批次，来自丁</td>
+<td>5 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>每个批次解压后是 <code dir="auto">StoredRecordBatch</code>：包含 <code dir="auto">virtual_partition_id</code> 和消息列表 <code dir="auto">records</code>，每条消息含 <code dir="auto">payload</code>、<code dir="auto">event_ts_ms</code>。Topic 和序号范围由位置索引关联。Producer 输入的 key 用于选分区，并未作为独立字段保存在这份消息协议中；业务需要保留订单 ID 等标识时，应放进 payload。</p>
+<p><strong>一个对象由一个 Broker 构造并上传；这个 Broker 同时负责多个分区，所以对象可以混合这些分区。一个分区的长期数据又会分布在多个对象中。</strong></p>
+<p>Segment 编号由 Broker 用 Sonyflake 生成，带有时间信息，用于标识对象和排序索引；它与分区内消息序号是两套编号。不能把 Segment 编号当成消息 offset。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="32-dynamodb-记录是什么">3.2 DynamoDB 记录是什么</h3><a class="sl-anchor-link" href="#32-dynamodb-记录是什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.2 DynamoDB 记录是什么”</span></a></div>
+<p>DynamoDB 中 Table 是表，Item 是一条记录，Attribute 是字段。一个字段可以保存一块二进制，二进制解码后可以是一个含许多条目的结构。</p>
+<p>这里“消息索引”指 <strong>Broker 写进去的消息位置清单</strong>，不是 DynamoDB 自动发现 S3 文件后生成的索引。</p>
+<p>时间窗口是把时间按固定长度划段，例如每五分钟一段。Broker 构造 Segment 时根据当前时间和 Topic 的窗口长度计算窗口起点，用它组织索引；它不是按每条消息的业务事件时间分组。下文 W 就代表其中一个窗口的起始秒。</p>
+<p>X 对应的 <code dir="auto">orders</code> 索引 I1 在数据库中是一条 Item：</p>
+<table>
+<thead>
+<tr>
+<th>实际字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">pk</code></td>
+<td><code dir="auto">orders#W</code>，W 表示该 Topic 的元数据时间窗口起始秒</td>
+</tr>
+<tr>
+<td><code dir="auto">sk</code></td>
+<td>S1 的固定宽度字符串，S1 表示 X 的 Segment 编号</td>
+</tr>
+<tr>
+<td><code dir="auto">segment_metadata_v1</code></td>
+<td>对象 key、创建/发布时间、压缩方式及分区位置清单的 Protobuf 二进制</td>
+</tr>
+<tr>
+<td><code dir="auto">ttl_epoch_seconds</code></td>
+<td>按 Topic 保留时间和缓冲量计算的过期时间</td>
+</tr>
+</tbody>
+</table>
+<p>把二进制字段解码，省略时间等字段后，概念上如下。W、S1、X 均是符号占位，不是可以原样写入生产数据库的值：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">blob_key = X 的实际 S3 key</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">compression = Zstd</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">partitions = [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">{virtual_partition_id: 0,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">   </span></span><span style="--0:#d6deeb;--1:#403f53">batch: {seq_start: 100, seq_end: 104, byte_start: 0, byte_end: 120, payload_bytes: 原始消息体总字节数}},</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">{virtual_partition_id: 2,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">   </span></span><span style="--0:#d6deeb;--1:#403f53">batch: {seq_start: 500, seq_end: 503, byte_start: 120, byte_end: 300, payload_bytes: 原始消息体总字节数}}</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="blob_key = X 的实际 S3 keycompression = Zstdpartitions = [  {virtual_partition_id: 0,   batch: {seq_start: 100, seq_end: 104, byte_start: 0, byte_end: 120, payload_bytes: 原始消息体总字节数}},  {virtual_partition_id: 2,   batch: {seq_start: 500, seq_end: 503, byte_start: 120, byte_end: 300, payload_bytes: 原始消息体总字节数}}]"><div></div></button></div></figure></div>
+<p><code dir="auto">payload_bytes</code> 统计消息 payload 总大小，不等于压缩后字节范围的长度。</p>
+<p>Broker 还写第二条 Item：<code dir="auto">pk = payments#W</code>、<code dir="auto">sk = S1</code>，其二进制字段仍指向 X，但只描述分区 2、序号 900～904、字节 <code dir="auto">300, 540)</code>。本例两 Topic 使用相同窗口配置；真实混合对象中各 Topic 的索引窗口按各自配置计算，不能仅从对象路径推断每个 Topic 的索引窗口。</p>
+<p><strong>在全部相关批次成功发布的正常路径中，对一个对象，消息索引行数等于其中不同 Topic 的数量；一行内部的分区条目数等于该 Topic 在对象中的分区数量。</strong> 一个 Topic 的 20 个分区可放在一行的 20 个条目中；三个 Topic 则分别有三行。多对象时逐对象计算并相加。失败可能导致某些索引或分区条目未发布；不能把对象已经存在等同于其中全部消息都已确认成功。租约更新、序号预留和消费者提交是其他操作，不包含在这个行数中。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="33-四张表与写入者">3.3 四张表与写入者</h3><a class="sl-anchor-link" href="#33-四张表与写入者"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.3 四张表与写入者”</span></a></div>
+<p>以下采用文档中的表名；实际部署可配置不同名称。这里的数据库 <code dir="auto">pk</code> 与消息分区编号不是同一概念。</p>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>键</th>
+<th>主要内容</th>
+<th>谁发起写入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">blob_segments</code></td>
+<td><code dir="auto">pk=Topic#窗口</code>，<code dir="auto">sk=Segment编号</code></td>
+<td>S3 位置、分区条目、序号和字节范围</td>
+<td>Broker</td>
+</tr>
+<tr>
+<td><code dir="auto">producer_partition_leases</code></td>
+<td><code dir="auto">pk=Topic#实际分区编号</code></td>
+<td>写入持有者、到期时间、任期/会话、预留序号上限</td>
+<td>Broker；名字中的 producer 不表示 Producer 客户端直接写此表</td>
+</tr>
+<tr>
+<td><code dir="auto">consumer_group_leases</code></td>
+<td><code dir="auto">pk=Topic#group_id</code>，<code dir="auto">sk=实际分区编号</code></td>
+<td>消费负责人、有效期、代次、最新已提交进度和来源位置</td>
+<td>Consumer 库</td>
+</tr>
+<tr>
+<td><code dir="auto">consumer_group_membership</code></td>
+<td><code dir="auto">pk=Topic#group_id</code>，<code dir="auto">sk=member_id</code></td>
+<td>成员存活信息；保留控制键还存分配计划和计划制定者状态</td>
+<td>Consumer 库</td>
+</tr>
+</tbody>
+</table>
+<p>正常索引发布由 Broker 调用 DynamoDB <code dir="auto">PutItem</code>；启用发布时的租约校验后走事务写入。Consumer 提交进度是在消费租约表上调用 <code dir="auto">UpdateItem</code>。数据库执行存储和条件检查，但“构造索引”“决定业务已处理”“发起提交”的主体始终是 Broker 或 Consumer。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="4-部署服务发现和客户端连接">4. 部署、服务发现和客户端连接</h2><a class="sl-anchor-link" href="#4-部署服务发现和客户端连接"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4. 部署、服务发现和客户端连接”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="41-是否必须-kubernetesbroker-是什么资源">4.1 是否必须 Kubernetes，Broker 是什么资源</h3><a class="sl-anchor-link" href="#41-是否必须-kubernetesbroker-是什么资源"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.1 是否必须 Kubernetes，Broker 是什么资源”</span></a></div>
+<p>仓库的生产参考方案用 Kubernetes <strong>Deployment</strong> 运行 Broker，配有 Service、ConfigMap、ServiceAccount、HPA 和 PodDisruptionBudget。参考配置副本数为 2～4，监听 8080，挂载配置而不挂载消息数据 PVC。它是一个参考模块，不负责完整创建 S3、DynamoDB、IAM、镜像和集群。</p>
+<p>Producer、Consumer 库随各自业务应用部署，不是框架自动创建的两个独立微服务。它们不必运行在 Kubernetes 中；静态发现可以直接配置可访问的 Broker 地址。仓库本地示例就是进程加静态地址、S3/DynamoDB 模拟服务。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="42-谁调用-kubernetes-api凭什么访问">4.2 谁调用 Kubernetes API，凭什么访问</h3><a class="sl-anchor-link" href="#42-谁调用-kubernetes-api凭什么访问"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.2 谁调用 Kubernetes API，凭什么访问”</span></a></div>
+<p>当使用 <code dir="auto">k8s_service</code> 发现时，<strong>Producer 库、Broker 进程，以及采用该方式的 Consumer 库，各自创建 Kubernetes 客户端并维护成员视图。</strong> 不存在替所有客户端查询的隐藏中央服务。</p>
+<ol>
+<li>客户端调用 <code dir="auto">kube::Client::try_default()</code>，从可用 kubeconfig 或 Pod 内配置取得连接信息。</li>
+<li>普通 Pod 内运行时，API 地址可由 Kubernetes 注入的环境变量提供，认证使用挂载的 ServiceAccount Token，TLS 使用相应 CA 证书。</li>
+<li>部署人员必须给该工作负载的 ServiceAccount 绑定目标命名空间中 Endpoints 的 <code dir="auto">get/list/watch</code> 权限，并保证到 API Server 的网络可达。</li>
+<li>客户端读取配置的 namespace、service_name，监听该 Service 对应的 <strong>Endpoints</strong>。当前实现不是通过 DNS 轮询获得整个列表，也不是查询 EndpointSlice。</li>
+<li>客户端将节点身份、IP、端口缓存在进程内存。Watch 事件到达后更新，不为每条消息重新查 Kubernetes。</li>
+<li>Producer 从路由表选定具体节点，通过 gRPC/Protobuf <code dir="auto">BrokerService/ProduceBatches</code> 直连 Broker 地址。还必须具备到 Broker Pod IP 的网络连通性。</li>
+</ol>
+<p>集群外客户端若要使用这套发现，需要可用凭证、API 权限以及 API 和返回地址的网络可达；“能读取集群地址”不等于“能连接 Pod IP”。静态地址配置可避免 Kubernetes API 依赖。调用 Kubernetes API 的权限与访问 AWS S3/DynamoDB 的 IAM 权限是两回事。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="43-servicewriter_id-与路由各做什么">4.3 Service、writer_id 与路由各做什么</h3><a class="sl-anchor-link" href="#43-servicewriter_id-与路由各做什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.3 Service、writer_id 与路由各做什么”</span></a></div>
+<p>下面是 <strong>ProducerRuntimeConfig 的 YAML 配置节选</strong>，由嵌入应用加载并交给库；不是完整可运行配置，不表示 Producer 库内置 YAML 文件启动命令：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="yaml"><code><div class="ec-line"><div class="code"><span style="--0:#7FDBCA;--1:#111111">producer</span><span style="--0:#D6DEEB;--1:#403F53">:</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#111111">writer_id</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#F78C6C;--1:#AA0982">0</span></div></div><div class="ec-line"><div class="code"><span style="--0:#7FDBCA;--1:#111111">discovery</span><span style="--0:#D6DEEB;--1:#403F53">:</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#111111">k8s_service</span><span style="--0:#D6DEEB;--1:#403F53">:</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#7FDBCA;--1:#111111">namespace</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#3B61B0">blob-stream</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#7FDBCA;--1:#111111">service_name</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#3B61B0">brokers-a</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="producer:  writer_id: 0discovery:  k8s_service:    namespace: blob-stream    service_name: brokers-a"><div></div></button></div></figure></div>
+<p><code dir="auto">writer_id</code> 参与计算实际分区编号；<code dir="auto">service_name</code> 决定监听哪些 Broker。Kubernetes Service 的 selector 决定选中哪些 Pod，客户端从 Endpoints 获取这些 Pod 的地址。</p>
+<p><strong>没有一张</strong><code dir="auto">**writer_id → Broker列表**</code><strong>的自动注册表。</strong> 成员描述只有节点身份和地址，不带供自动筛选使用的 writer_id。部署人员必须保证 Producer 的 writer_id、Broker 的 writer_id 和 Service 选中的节点一致。</p>
+<p>Broker 的具体 node_id 必须与服务发现中的节点身份匹配，并在成员列表中保持唯一；参考 Kubernetes 配置使用 Pod 主机名，发现代码优先使用 Endpoints 引用的 Pod 名称。不同 Broker 可以共享 writer_id，但不能因此把具体 node_id 也设成相同值。</p>
+<p>Producer 和 Broker 对同一成员列表运行相同的平衡分配算法：在节点负载较小的候选者中用 rendezvous hashing 决定归属。结果保存在内存中，成员变化后重新计算。DynamoDB 租约决定实际写入资格；“算出应该归谁”与“已经取得租约”不是同一状态。</p>
+<p>网络失败或过载后，Producer 退避并按当前路由重试，可能仍选原 Broker。<code dir="auto">NOT_LEASE_HOLDER</code> 会等待成员变化或退避到期再试，不会随意绕过负责人选另一个节点。未知 Topic、非法请求是终止错误。没有可路由节点会返回无可用 Broker 的错误。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="5-broker-怎样协调写入">5. Broker 怎样协调写入</h2><a class="sl-anchor-link" href="#5-broker-怎样协调写入"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5. Broker 怎样协调写入”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="51-租约是数据库记录不是-s3-的锁">5.1 租约是数据库记录，不是 S3 的锁</h3><a class="sl-anchor-link" href="#51-租约是数据库记录不是-s3-的锁"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.1 租约是数据库记录，不是 S3 的锁”</span></a></div>
+<p>例如 <code dir="auto">orders/0</code> 的租约记录表示“当前由 A1 持有，到 T 时刻失效”。A1、B1 同时申请时，DynamoDB 条件更新只允许满足条件的请求成功：一方已持有有效租约，另一方不能取得相同写入资格。</p>
+<p>持有者定期续租；进程退出后停止续租，到期可由接任者申请。正常迁移会先停止接收该分区的新写入，排空已接收工作，再释放租约。等待接管可能造成暂时不可用和客户端重试。</p>
+<p><strong>S3 不检查此租约。Broker 的写入逻辑检查资格；发布时是否再次由数据库严格验证，取决于第 9 节的事务校验开关。</strong></p>
+<div class="sl-heading-wrapper level-h3"><h3 id="52-从-dynamodb-批量预留在内存中分配序号">5.2 从 DynamoDB 批量预留，在内存中分配序号</h3><a class="sl-anchor-link" href="#52-从-dynamodb-批量预留在内存中分配序号"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.2 从 DynamoDB 批量预留，在内存中分配序号”</span></a></div>
+<p>Broker 不必为每条消息读写一次数据库来取得序号。它条件更新租约中的预留上限，例如取得 1～10000，之后在内存中逐批分配其中的序号。范围不足再申请下一段；当前实现还会按消耗情况调整预留量。</p>
+<p>Broker 崩溃后，接任者从数据库持久化的预留上限之后申请。尚未使用的序号可以变成空洞，但不能重用。因此消费者不能把“编号缺了一段”直接解释为消息丢失，也不能永远等待每一个整数都出现。</p>
+<p>预留减少的是序号分配开销。租约仍需维护，成功上传后的消息索引仍需写入数据库。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="53-序号顺序上传顺序索引发布顺序">5.3 序号顺序、上传顺序、索引发布顺序</h3><a class="sl-anchor-link" href="#53-序号顺序上传顺序索引发布顺序"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.3 序号顺序、上传顺序、索引发布顺序”</span></a></div>
+<p>同一实际分区中，序号按 Broker 接受批次的顺序分配。多个上传可以并发完成；后一个批次先上传成功，不代表它可以先发布索引。Broker 在内存中维护前后批次的完成关系，让该分区的索引按序号推进；前序失败时不能直接宣告后序正常成功而忽略依赖。</p>
+<p>这没有建立跨分区全局顺序，也没有保证并发 Producer 调用或重试的提交先后就是消费顺序。业务事件时间同样不决定消息序号。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="54-什么时候算发送成功失败为什么可能重复">5.4 什么时候算发送成功，失败为什么可能重复</h3><a class="sl-anchor-link" href="#54-什么时候算发送成功失败为什么可能重复"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.4 什么时候算发送成功，失败为什么可能重复”</span></a></div>
+<p>成功顺序是：<strong>Broker 上传消息对象成功 → Broker 发布对应 Topic 索引成功 → Broker 返回该批次成功 → Producer 库完成对应调用结果。</strong></p>
+<p>同一对象的不同 Topic 索引不是一个跨 Topic 的整体原子提交。某个 Topic 索引失败时，其对应批次失败；其他已成功持久化的 Topic 可以成功。多个批次放进一个 RPC 也不构成事务。</p>
+<p>消息已存好但响应丢失时，Producer 无法只根据超时判断数据是否存在。重试可能形成新的序号和新的数据副本。消费游标能过滤对同一已处理序号的重复读取，却不能识别“相同业务消息以新序号再次写入”；业务需要消息 ID、幂等处理或去重。</p>
+<p>Producer 的重试有期限，默认每批总预算 30 秒，耗尽后返回错误。调用方必须检查返回结果；需要可靠接入时还要决定失败消息如何保留和重试，不能把“库会重试”理解成业务提交后无限等待直到必达。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="6-consumer-怎样找到并拉取消息">6. Consumer 怎样找到并拉取消息</h2><a class="sl-anchor-link" href="#6-consumer-怎样找到并拉取消息"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6. Consumer 怎样找到并拉取消息”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="61-先查位置再读正文解压发生在-consumer">6.1 先查位置，再读正文；解压发生在 Consumer</h3><a class="sl-anchor-link" href="#61-先查位置再读正文解压发生在-consumer"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.1 先查位置，再读正文；解压发生在 Consumer”</span></a></div>
+<p>Consumer 配置 Topic、group_id 和 member_id，取得负责的实际分区后主动拉取。正常请求是：</p>
+<ol>
+<li><strong>Consumer 库规划索引查询。</strong> 根据当前读取位置或恢复检查点，确定 Topic、时间窗口和 Segment 起点。</li>
+<li><strong>Consumer 库向选定 Broker 发</strong><code dir="auto">**ReadMetadataWindow**</code><strong>。</strong> Broker 使用索引缓存，必要时查询 DynamoDB。</li>
+<li><strong>Consumer 库检查索引中的分区条目和序号范围。</strong> 确定未处理消息位于哪个 S3 对象、哪些字节。</li>
+<li><strong>Consumer 库向 Broker 发</strong><code dir="auto">**ReadBlobRanges**</code><strong>。</strong> Broker 返回相应字节。</li>
+<li><strong>Consumer 库解压并解析批次。</strong> 校验分区和记录数量，按进度过滤已处理部分，再放入本地缓冲。业务代码调用 <code dir="auto">next()</code> 或 <code dir="auto">next_batch()</code> 取得消息。</li>
+</ol>
+<p>每条消息的 offset 可以由“索引中的 <code dir="auto">seq_start</code>＋它在原始批次中的零起始位置”恢复。例如 <code dir="auto">orders/0</code> 的五条消息依次是 100、101、102、103、104。Consumer 校验批次消息数等于序号范围长度；过滤已处理的前缀时，同步推进批次起始位置，因此无需在每条 payload 中额外保存 offset。</p>
+<p>Consumer 库按元数据窗口或对象 key，从本地发现的成员列表选择提供读取服务的 Broker，不要求是当初上传该对象的 Broker。这样相同对象的请求有机会集中到同一份缓存。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="62-dynamodb-到底靠什么加速查询">6.2 DynamoDB 到底靠什么加速查询</h3><a class="sl-anchor-link" href="#62-dynamodb-到底靠什么加速查询"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.2 DynamoDB 到底靠什么加速查询”</span></a></div>
+<p>消息索引表使用复合主键：<code dir="auto">pk = Topic#窗口</code>、<code dir="auto">sk = 固定宽度Segment编号</code>。实际读取调用 DynamoDB <code dir="auto">Query</code>，条件为 <code dir="auto">pk = 指定值</code>，可附带 <code dir="auto">sk &gt;= 起点</code>。这利用数据库的键组织缩小范围，不是扫描整张表。</p>
+<p>但分区编号和消息序号范围被编码在 <code dir="auto">segment_metadata_v1</code> 中，<strong>没有额外的“Topic＋分区＋消息offset”二级索引</strong>。数据库先返回候选索引，再由程序解析、筛选。一次数据库 Query 还可能因结果大小而分页，不能把一次逻辑扫描等同于一次网络请求。</p>
+<p>高效续读依赖三件事：数据库按 Topic/窗口/Segment 缩小范围；进度同时保留来源位置；Broker/Consumer 复用已知索引。它优先支持持续消费和按检查点恢复，而不是任意 offset 的直接随机查找。</p>
+<p>只给 Topic＋offset 还缺分区。即使补齐分区，没有时间或来源位置也不能一次主键查询直接找到消息，需要扫描相关索引或另建索引。当前 <code dir="auto">seek(partition, ConsumerSeekTarget)</code> 要求 offset 和起始窗口，可选 Segment 编号；目标 offset 表示越过的位置，之后交付大于它的序号。调用者必须提供覆盖目标历史的正确窗口。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="63-pull-是有等待和容量控制的轮询">6.3 Pull 是有等待和容量控制的轮询</h3><a class="sl-anchor-link" href="#63-pull-是有等待和容量控制的轮询"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.3 Pull 是有等待和容量控制的轮询”</span></a></div>
+<p>Consumer 库在本进程启动后台预取循环，业务的 <code dir="auto">next()</code> 从本地缓冲取消息或等待。一次索引读取和批次下载可以供许多次 <code dir="auto">next()</code> 使用。</p>
+<table>
+<thead>
+<tr>
+<th>当前情况</th>
+<th>后台行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>有消息且缓冲仍有空间</td>
+<td>继续批量读取</td>
+</tr>
+<tr>
+<td>普通空轮询，没有可交付批次</td>
+<td>默认依次等待 250ms、500ms、1s，之后以 2s 为上限；读到数据后重置</td>
+</tr>
+<tr>
+<td>已知某些索引需等到可用时间</td>
+<td>根据该时间安排下一次尝试，而非无意义地紧密查询</td>
+</tr>
+<tr>
+<td>缓冲达到容量限制</td>
+<td>等待空间释放或控制命令，暂停新的数据读取</td>
+</tr>
+<tr>
+<td>存储读取失败</td>
+<td>等待间隔有上限的退避重试，避免紧密循环；不等于每种读取都有相同的重试次数上限</td>
+</tr>
+</tbody>
+</table>
+<p>“订阅”不是 Broker 主动推送新消息。没有新消息时仍可能产生周期性 DynamoDB 查询费用；这套实现不是通过数据库变更通知完全替代轮询。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="64-broker-缓存哪些东西">6.4 Broker 缓存哪些东西</h3><a class="sl-anchor-link" href="#64-broker-缓存哪些东西"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.4 Broker 缓存哪些东西”</span></a></div>
+<p>Broker 缓存索引和对象正文，两者策略不同。</p>
+<ul>
+<li><strong>对象缓存</strong>：以对象 key 为键，在内存允许时下载并缓存整个不可变对象，保留压缩形式；然后切出 Consumer 请求的字节范围返回。相同对象的并发未命中请求共享一次下载。默认闲置 10 秒过期，可配置；内存压力会限制准入或清理缓存。</li>
+<li><strong>索引缓存</strong>：保留可复用的窗口/窗口前部信息，合并兼容查询。默认强一致读取下，已被完整观察并证明不会再补写的历史部分可以复用；近期尚可能出现新索引的部分仍需查询 DynamoDB。不能因为“有缓存”就断言每次轮询都不访问数据库。</li>
+</ul>
+<p>因此“Consumer 只请求一段”不等于“Broker 只从 S3 下载这一段”。当前 Broker 的缓存未命中路径取整个对象；Consumer 直接回退存储时才使用范围读取，可合并同对象所需范围并容忍夹在中间的额外字节。</p>
+<p>Broker 不解压消息正文，Consumer 承担解压、解析和校验。发送响应后 Broker 可以保留缓存，重启后则重新加载。数据量、缓存命中率和内存开销之间需要取舍。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="65-直接存储回退的边界">6.5 直接存储回退的边界</h3><a class="sl-anchor-link" href="#65-直接存储回退的边界"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.5 直接存储回退的边界”</span></a></div>
+<p>正常数据读取经过 Broker。成员不可用、超时或无效响应等情况下，Consumer 可以回退到直接读 DynamoDB/S3，因此 Consumer 的运行身份也需要相应 AWS 读取权限。</p>
+<p>元数据回退默认开启，可由动态开关关闭；Broker 明确报告 DynamoDB 查询节流重试耗尽时，不再转为另一轮直接 Query 放大压力。对象返回权威 <code dir="auto">NOT_FOUND</code> 时进入缺失数据处理，其余对象服务失败可回退 S3。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="7-消费进度由谁保存如何关联消息索引">7. 消费进度由谁保存，如何关联消息索引</h2><a class="sl-anchor-link" href="#7-消费进度由谁保存如何关联消息索引"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7. 消费进度由谁保存，如何关联消息索引”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="71-处理暂存进度持久化进度是三步">7.1 处理、暂存进度、持久化进度是三步</h3><a class="sl-anchor-link" href="#71-处理暂存进度持久化进度是三步"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.1 处理、暂存进度、持久化进度是三步”</span></a></div>
+<p>业务处理成功后调用 <code dir="auto">store_offset(partition, offset)</code>。Consumer 库从已交付消息中找到对应来源检查点，将“offset＋检查点”暂存在内存。它能验证这个 offset 是否已交付，但不能替业务判断处理是否真正完成。</p>
+<p>调用 <code dir="auto">commit()</code> 后，<strong>Consumer 库直接向 DynamoDB 消费租约表发条件更新</strong>，不是经 Broker 转交。定时维护也会提交已经暂存的进度。写入条件检查消费持有者、代次和租约有效期，防止被替换的旧消费者覆盖新进度。Consumer 运行身份因此还需要消费状态表的相应写入权限；只授予消息读取权限不够。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="72-本例的进度记录">7.2 本例的进度记录</h3><a class="sl-anchor-link" href="#72-本例的进度记录"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.2 本例的进度记录”</span></a></div>
+<p>假设计费组 billing 对 <code dir="auto">orders/0</code> 处理到 102，对 <code dir="auto">orders/2</code> 处理到 503；审计组 audit 对 <code dir="auto">orders/0</code> 处理到 100：</p>
+<table>
+<thead>
+<tr>
+<th>表中的一行</th>
+<th>已提交序号 {align=“right”}</th>
+<th>来源索引</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>orders＋billing＋分区0</td>
+<td>102 {align=“right”}</td>
+<td>I1：窗口 W、Segment S1</td>
+</tr>
+<tr>
+<td>orders＋billing＋分区2</td>
+<td>503 {align=“right”}</td>
+<td>I1：窗口 W、Segment S1</td>
+</tr>
+<tr>
+<td>orders＋audit＋分区0</td>
+<td>100 {align=“right”}</td>
+<td>I1：窗口 W、Segment S1</td>
+</tr>
+</tbody>
+</table>
+<p>第一行的实际字段结构节选如下，W、S1 为前文的符号：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">pk = "orders#billing"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">sk = "0"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">committed_cursor = {</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">virtual_partition_id: 0,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">seq_end: 102,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">source_checkpoint: {</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">    </span></span><span style="--0:#d6deeb;--1:#403f53">window_start_unix_seconds: W,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">    </span></span><span style="--0:#d6deeb;--1:#403f53">snowflake_id: S1</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">}</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="pk = &quot;orders#billing&quot;sk = &quot;0&quot;committed_cursor = {  virtual_partition_id: 0,  seq_end: 102,  source_checkpoint: {    window_start_unix_seconds: W,    snowflake_id: S1  }}"><div></div></button></div></figure></div>
+<p>这表达“billing 处理完分区 0 的 102，102 来自 I1”，不表示 I1 的所有消息已被所有消费者处理。</p>
+<p><strong>消息索引按 Topic＋Segment 增加新行；消费进度按 Topic＋组＋分区更新原有行。</strong> 不是每次 commit 追加一行历史，也不是每条索引必须配一条 commit。多个分区、多个消费组的进度可以同时指向 I1；一条进度则会随消费推进改为指向后续索引 I2。</p>
+<p>Consumer 读取的就是 Broker 发布的那套消息索引。提交不会修改消息索引，也不会删除 S3 对象。对象何时过期由保留策略决定，不由单个消费组是否读完决定。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="73-重启为什么能高效续读">7.3 重启为什么能高效续读</h3><a class="sl-anchor-link" href="#73-重启为什么能高效续读"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.3 重启为什么能高效续读”</span></a></div>
+<p>接任 Consumer 从 DynamoDB 取得已提交序号和来源检查点。先从检查点的时间窗口恢复，利用 Segment 的时间信息计算有重叠余量的扫描下界，按时间窗口向前追赶，丢弃小于等于已提交序号的记录。</p>
+<p>它不是只对检查点那一行做一次 GetItem，也不是保证精确从 <code dir="auto">sk=S1</code> 开始毫无重叠地查询。重叠用于覆盖仍可能晚出现的相关索引，序号过滤避免重复交付已提交内容。追上当前窗口后，再进入查询近期范围的正常轮询。</p>
+<p>没有进度的新消费组默认从分配时的当前时间窗口开始，不保证从整个保留期最早数据开始。已有组恢复也受保留期约束。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="74-多个-consumer-如何分工">7.4 多个 Consumer 如何分工</h3><a class="sl-anchor-link" href="#74-多个-consumer-如何分工"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.4 多个 Consumer 如何分工”</span></a></div>
+<p>同一 Topic、同一组的 Consumer 向 DynamoDB 注册并维持成员信息。由取得计划制定资格的成员生成带版本的分配计划；当前实现注重平衡和尽量保留已有分工，并可根据 Pod 信息分层分配。它是 Consumer 库内部的协调逻辑，没有单独部署一个消费协调服务器。</p>
+<p>计划表示“应该由谁处理”，Consumer 还需取得对应消费租约才成为有效负责人。正常情况下，一个组内一个实际分区只有一个有效进度负责人；不同组独立处理同一份数据。</p>
+<p>成员退出或失效会重新分配。旧消费者收到分区撤销后应停止接新工作，处理完或放弃已交付的在途工作，暂存真正完成的进度，再完成撤销交接。库会停止交付撤销分区的缓冲数据。代次检查能保护数据库进度，不能自动撤销业务代码已经产生的外部副作用。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="8-为什么要分区为什么有-writer_id">8. 为什么要分区，为什么有 writer_id</h2><a class="sl-anchor-link" href="#8-为什么要分区为什么有-writer_id"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8. 为什么要分区，为什么有 writer_id”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="81-分区提供稳定身份和并行单位">8.1 分区提供稳定身份和并行单位</h3><a class="sl-anchor-link" href="#81-分区提供稳定身份和并行单位"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.1 分区提供稳定身份和并行单位”</span></a></div>
+<p>Broker Pod 会更换，消费者也会更换，但“orders 分区 0”可以保持不变。分区让序号、进度和故障接管有稳定归属；多个分区分配给多个 Broker 和 Consumer，实现并行处理。key 哈希提供稳定的数据分组，同一写入组内相同 key 进入相同实际分区。</p>
+<p>分区数量限制可独立分配的工作单元，不能通过无限增加 Broker 让单个热点分区自动分散到所有节点。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="82-为什么当前让一个分区由一个-broker-接受写入">8.2 为什么当前让一个分区由一个 Broker 接受写入</h3><a class="sl-anchor-link" href="#82-为什么当前让一个分区由一个-broker-接受写入"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.2 为什么当前让一个分区由一个 Broker 接受写入”</span></a></div>
+<p>目标是低成本地分配序号、控制发布顺序，并用每分区一个已处理位置表示消费进度。当前选择把这些分区状态集中在一个 Broker 内存中，用数据库租约管理更替。收益包括批量预留序号、集中组批、在一个进程内协调先后批次。</p>
+<p>如果去掉单负责人限制，A、B 可以各自把不同对象写入 S3，S3 本身允许这样做。难点在于共同维护一条消息流：即使序号唯一，A 的较小序号可能比 B 的较大序号晚发布。如果消费者先把进度越过较大序号，晚到的小序号可能被过滤。</p>
+<p>这说明需要额外协议，不证明多 Broker 同写在理论上不可行。替代方案包括跨 Broker 协调提交顺序，或让消费者追踪乱序完成与未完成范围；还必须区别“较早写入只是慢”与“已经失败、永远不会出现”。多个写入者也可以分别预留序号范围，因此不能武断地说它们必然每条消息查一次数据库；真正仍需解决的是跨进程提交和恢复协议。</p>
+<p>当前读路径也会对可能尚未出现的前序、未成熟窗口和容量屏障进行等待；上述乱序案例是在说明取消写入约束后需要重新证明协议，不能描述成当前实现无条件看到大序号就立即跳过所有前序。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="83-随机选-broker-能不能做">8.3 随机选 Broker 能不能做</h3><a class="sl-anchor-link" href="#83-随机选-broker-能不能做"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.3 随机选 Broker 能不能做”</span></a></div>
+<p>可以让任意 Broker 接收网络请求，再转发给分区负责人，代价是多一次转发。也可以改为任意 Broker 实际写入同一分区，但要承担上一节的协调问题。当前 Producer 根据缓存成员列表算出负责人并直连，避免额外转发。</p>
+<p>这讨论的是“哪个 Broker 服务既定分区”。如果随机改变消息的分区，又会改变相同 key 的分组和各分区的消费进度，这是另一个设计选择。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="84-writer_id-的作用与配置来源">8.4 writer_id 的作用与配置来源</h3><a class="sl-anchor-link" href="#84-writer_id-的作用与配置来源"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.4 writer_id 的作用与配置来源”</span></a></div>
+<p>多个 Broker 协作不要求多个 writer_id。一组内所有 Broker 和相关 Producer 可以都使用 0，Broker 本身靠不同 node_id 区分。</p>
+<p>当希望多组 Broker 各自只认识本地成员、仍向同一个 Topic 写入时，项目给每组一套不同的实际分区编号：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">逻辑分区 = hash(key) % partition_count</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">实际分区（virtual_partition_id） = 逻辑分区 + writer_id × partition_count</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">实际分区总数 = partition_count × num_writers</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="逻辑分区 = hash(key) % partition_count实际分区（virtual_partition_id） = 逻辑分区 + writer_id × partition_count实际分区总数 = partition_count × num_writers"><div></div></button></div></figure></div>
+<p>例如 <code dir="auto">partition_count=4</code>、<code dir="auto">num_writers=2</code>：编号 0 的组负责 0～3，编号 1 的组负责 4～7。Producer 使用对应 writer_id 得到实际分区。消费者覆盖全部八个实际分区，并分别保存进度。</p>
+<p>两组通常放在不同可用区，以减少 Producer 跨可用区发送。相同 key 在两组分别进入不同实际分区，失去跨组统一顺序；消费分配可以尽量把同一逻辑分区的不同实际分区安排到一起，但不创造统一顺序。组的编号由部署者配置，不会自动从 Kubernetes 集群名、可用区或 Service 推导。</p>
+<table>
+<thead>
+<tr>
+<th>问法</th>
+<th>准确答案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer 必须填写 writer_id 吗</td>
+<td>当前可省略，默认 0；必须小于每个相关 Topic 的 num_writers</td>
+</tr>
+<tr>
+<td>Broker 必须填写吗</td>
+<td>当前运行配置要求显式填写，即使为 0；这是代码要求，不是 S3 的要求</td>
+</tr>
+<tr>
+<td>node_id 和 writer_id 相同吗</td>
+<td>不同：node_id 标识具体 Broker；writer_id 给一组写入分配实际分区编号范围</td>
+</tr>
+<tr>
+<td>多个 Broker 全是 0 能工作吗</td>
+<td>能，只要作为同一组对一致成员列表分担分区</td>
+</tr>
+<tr>
+<td>彻底取消 writer 这层设计会怎样</td>
+<td>单组多 Broker 可以正常工作，保留分区、租约、序号和消费进度即可</td>
+</tr>
+<tr>
+<td>多组各自发现本地 Broker，却取消编号区分呢</td>
+<td>如果仍独立管理相同 Topic/分区，会争抢相同数据库租约；可以改成统一成员/全局分配，但可能产生跨组通信，也可以重设计 Topic/分区划分</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="9-核心约束故障和成本边界">9. 核心约束、故障和成本边界</h2><a class="sl-anchor-link" href="#9-核心约束故障和成本边界"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9. 核心约束、故障和成本边界”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="91-协议为何有这些约束">9.1 协议为何有这些约束</h3><a class="sl-anchor-link" href="#91-协议为何有这些约束"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.1 协议为何有这些约束”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>约束</th>
+<th>保护的能力或代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>先对象、后索引、再成功确认</td>
+<td>已发布索引指向完整对象，确认代表持久化而非内存接收</td>
+</tr>
+<tr>
+<td>分区序号不重用，允许空洞</td>
+<td>避免新旧消息使用同一位置，同时允许批量预留和故障更替</td>
+</tr>
+<tr>
+<td>按分区序号控制索引发布</td>
+<td>支持单调消费进度和有界恢复查询</td>
+</tr>
+<tr>
+<td>当前每分区一个有效写入负责人</td>
+<td>用单进程状态减少跨 Broker 协调；不是所有消息系统的理论限制</td>
+</tr>
+<tr>
+<td>每组每分区一个有效消费进度负责人</td>
+<td>避免并发覆盖进度，支持带代次的交接</td>
+</tr>
+<tr>
+<td>业务完成后再提交；并行处理不得越过尚未完成的较早消息</td>
+<td>防止恢复时跳过未完成的业务</td>
+</tr>
+<tr>
+<td>同一 Topic 的形状配置一致；同一写入组的发现列表只含本组节点并最终收敛</td>
+<td>避免分区编号、路由、保留范围解释不同；不同写入组可以使用不同成员列表，修改分区数或组数需要协调</td>
+</tr>
+<tr>
+<td>保留 S3 数据至少覆盖有效索引的生命周期</td>
+<td>防止索引还在而对象已删除</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="92-时间为什么进入正确性条件">9.2 时间为什么进入正确性条件</h3><a class="sl-anchor-link" href="#92-时间为什么进入正确性条件"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.2 时间为什么进入正确性条件”</span></a></div>
+<p>索引按时间窗口组织，Segment 编号也带时间。Consumer 为减少反复扫描，用最大索引发布延迟、Broker/Consumer 时钟偏差和可选的最终一致可见性等待来界定近期查询范围。</p>
+<p>默认五分钟窗口是数据库索引的分组长度，不表示每五分钟才上传一次或必须等五分钟才能消费。最大发布延迟默认 15 秒是允许构造和发布完成的预算，也不是固定消费等待时间；默认强一致读取可以使用已经查到的合法已发布索引。</p>
+<p>如果时钟领先超过假设，或允许索引无限迟到，Consumer 可能认为某段历史已经查全而不再检查。因而共享且可监控的时钟偏差上限、有限发布预算都是协议前提。默认时钟偏差配置为 10ms，并不代表普通 NTP 天然满足它；Producer 提供的业务事件时间不负责定位 Segment。</p>
+<p>默认索引读取强一致。可选最终一致读取会增加可见性等待，但 DynamoDB 的最终一致复制没有由这个等待值保证的延迟上限，因此仍存在漏读风险。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="93-租约有效不等于旧进程永远不能晚发布">9.3 租约有效不等于旧进程永远不能晚发布</h3><a class="sl-anchor-link" href="#93-租约有效不等于旧进程永远不能晚发布"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.3 租约有效不等于旧进程永远不能晚发布”</span></a></div>
+<p>默认 <code dir="auto">fenced_metadata_writes=false</code>。租约保护写入接收和序号预留，但旧 Broker 长时间停顿后恢复，仍可能在继任者之后发布旧索引。单靠本地超时和租约检查不能提供跨进程发布时的最终拦截。</p>
+<p>启用此配置后，Broker 发布索引时用 DynamoDB 事务检查相应租约的持有者、任期、会话和有效期，再写索引。失去资格的旧进程不能通过该检查。代价是事务和逐分区条件检查成本；当前一次事务容纳一条索引及最多 99 个租约检查，过大集合需要拆分。</p>
+<p>因此不能把“至少一次”宣传成无条件保证。严格部署还依赖强一致索引读取、发布校验、可靠存储、正确保留策略和时钟假设。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="94-常见故障到什么程度">9.4 常见故障到什么程度</h3><a class="sl-anchor-link" href="#94-常见故障到什么程度"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.4 常见故障到什么程度”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>故障位置</th>
+<th>结果与恢复</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Broker 只有内存数据就崩溃</td>
+<td>尚未确认成功，发送方需处理失败或超时并重试；不会从 Broker 本地日志恢复</td>
+</tr>
+<tr>
+<td>对象成功，索引失败或租约检查失败</td>
+<td>不返回对应成功，可能留下没有有效索引引用的对象；存储生命周期负责最终过期</td>
+</tr>
+<tr>
+<td>对象和索引成功，响应丢失</td>
+<td>重试可能产生业务重复消息和新序号</td>
+</tr>
+<tr>
+<td>Consumer 业务完成，进度未提交就崩溃</td>
+<td>接任者从旧进度恢复，业务可能执行第二次</td>
+</tr>
+<tr>
+<td>Consumer 先提交，业务实际未完成</td>
+<td>恢复会越过未完成消息；这是错误的应用提交顺序</td>
+</tr>
+<tr>
+<td>有效索引指向的对象不存在</td>
+<td>属于数据丢失/保留策略违反；当前 reader 记录缺失并跳过该范围，不会凭空重建正文</td>
+</tr>
+<tr>
+<td>Broker 全部重建，S3/DynamoDB 完好</td>
+<td>可重建发现、租约、缓存和进度；恢复仍可能等待租约，不是瞬间无停顿</td>
+</tr>
+</tbody>
+</table>
+<p>当前没有 Kafka 协议兼容、幂等 Producer 协议、内置业务事务、内置认证授权或消息 compaction。认证和网络隔离由外围部署负责。长期积压恢复需要扫描保留期内相关索引和对象；分区租约维护成本也随分区数增长。</p>
+<p>DynamoDB TTL 删除是异步的，S3 生命周期规则由部署人员配置，服务不会按每个消费组的进度删除对象。共享对象可混合不同保留时间的 Topic，因此其保留规则至少要覆盖最长 Topic 保留期加元数据 TTL 缓冲，不能按其中寿命最短的 Topic 提前删掉整个对象。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="10-kafka-对照副本元信息和-offset">10. Kafka 对照：副本、元信息和 offset</h2><a class="sl-anchor-link" href="#10-kafka-对照副本元信息和-offset"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10. Kafka 对照：副本、元信息和 offset”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="101-kafka-为什么也按分区找特定-broker">10.1 Kafka 为什么也按分区找特定 Broker</h3><a class="sl-anchor-link" href="#101-kafka-为什么也按分区找特定-broker"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10.1 Kafka 为什么也按分区找特定 Broker”</span></a></div>
+<p>Kafka 一个分区通常有多个副本，每个副本是在某个 Broker 上保存的一份日志数据。选其中一个为 Leader，Producer 正常向该副本所在 Broker 写入；Follower 从 Leader 拉取日志，使用相同 offset 和消息顺序追加。</p>
+<p>Leader 统一决定追加顺序和 offset，其他副本复制这个决定，避免多份日志独立产生不同顺序。多写入者也可设计，但需要跨副本排序和冲突处理。Leader 按分区分散在多个 Broker，所以不等于整个集群只有一个 Broker 接收写入；一个 Broker 可以是多个分区的 Leader，同时保存其他分区的 Follower。</p>
+<p>Blob Stream 的分区负责人负责序号和发布，但没有 Kafka 式的 Broker 间消息副本复制。正文耐久性由 S3 提供，协调状态由 DynamoDB 提供。共享存储减少本地副本运维，也把成本和可用性依赖转移给外部服务。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="102-全部副本失效会怎样谁决定新-leader">10.2 全部副本失效会怎样，谁决定新 Leader</h3><a class="sl-anchor-link" href="#102-全部副本失效会怎样谁决定新-leader"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10.2 全部副本失效会怎样，谁决定新 Leader”</span></a></div>
+<p>若某 Kafka 分区的所有数据副本都离线，该分区无法正常从集群读写；其他正常分区在控制服务可用时仍可工作。日志文件仍完整时，等待符合选举条件的副本恢复。若只剩落后副本，是否允许它接任由选举配置和候选状态决定，强行用不完整日志恢复服务可能丢失消息。所有持久化副本都损坏且无其他可恢复数据或备份时，元信息不能重建消息。</p>
+<p>现代 KRaft 模式由 Controller 角色管理 Broker 注册、分区副本列表、同步状态、Leader 和任期等信息。Controller 可以与 Broker 同进程部署，也可单独部署。元信息变化写入复制的元数据日志，按多数确认提交，Broker 获取变化并更新本地视图。</p>
+<p>A 故障、B 接任时，Controller 选择符合条件的 B，提交 Leader/任期等更新；B 使用自己已复制的分区日志继续服务。Producer 刷新元数据后改连 B。Leader epoch 是用于识别旧状态的任期编号；ISR 是 Kafka 当前认定跟上了复制进度的副本集合。具体版本和配置也可能包含其他合法候选机制，不能简单断言任何 Follower 都能立即接任。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="103-kafka-的几种-offset-放在哪里怎么同步">10.3 Kafka 的几种 offset 放在哪里、怎么同步</h3><a class="sl-anchor-link" href="#103-kafka-的几种-offset-放在哪里怎么同步"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10.3 Kafka 的几种 offset 放在哪里、怎么同步”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>状态</th>
+<th>含义</th>
+<th>保存和同步者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>集群元信息</td>
+<td>Topic、分区、Leader、副本、任期等</td>
+<td>KRaft 元数据日志；Controller 复制提交，Broker 获取更新</td>
+</tr>
+<tr>
+<td>LEO，日志末尾位置</td>
+<td>某个副本下一条可追加的位置</td>
+<td>各 Broker 的分区日志和内存状态；从日志及检查点恢复</td>
+</tr>
+<tr>
+<td>HW，复制完成边界</td>
+<td>这个位置之前的数据满足当前复制条件</td>
+<td>Leader 跟踪副本进度计算，在 Fetch 响应中传播，并定期保存本地检查点</td>
+</tr>
+<tr>
+<td>消费组提交位置</td>
+<td>某个组下次从哪个 offset 继续</td>
+<td>Consumer 向组协调器提交，协调器 Broker 写内部 Topic <code dir="auto">__consumer_offsets</code>，该 Topic 也有自己的副本</td>
+</tr>
+</tbody>
+</table>
+<p>这里的 Kafka 组协调器是某台 Broker 上负责管理这个消费组和接收进度提交的服务角色，不必是业务 Topic 分区的 Leader。它与 Blob Stream 中运行在消费应用内的协调模块部署位置不同。</p>
+<p>例如忽略事务，分区三个副本 A、B、C 稳定处于 ISR，原本都存到 99。A 收到三条消息，分配 100、101、102，追加日志后 LEO=103。B、C 主动 Fetch 新日志，下一次请求携带后续拉取位置，A 据此更新它们的复制进度，不需要每条消息写一行 Controller 元信息。</p>
+<p>若 A、B 的 LEO=103，C 的 LEO=101，且这些进度已被 Leader 观察，HW 可到 101，表示 offset 小于 101 的消息达到该复制边界。HW 不是“消费者已经处理到哪里”。开启事务且使用 read_committed 时，还存在事务可见性边界，不能只看 HW。</p>
+<p>Kafka 通常提交“下一条要消费的 offset”：处理完 102 后提交 103。Blob Stream 保存“已处理完成的序号”：处理完 102 保存 102。两者恢复时都应继续未处理部分，但数字语义不同。</p>
+<p>Kafka 的确认强度取决于 <code dir="auto">acks</code> 和复制配置。<code dir="auto">acks=all</code> 关注当前同步副本集合，并不是永远等所有配置副本；<code dir="auto">min.insync.replicas</code> 进一步限制接受这类写入所需的同步副本数。也不能把“日志已追加”直接说成每条请求都完成了物理磁盘 fsync。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="11-代码模块配置和观测入口">11. 代码模块、配置和观测入口</h2><a class="sl-anchor-link" href="#11-代码模块配置和观测入口"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11. 代码模块、配置和观测入口”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="111-内部模块与进程的对应">11.1 内部模块与进程的对应</h3><a class="sl-anchor-link" href="#111-内部模块与进程的对应"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11.1 内部模块与进程的对应”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>所在进程及职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">blob-stream-producer</code></td>
+<td>发送方应用内的组批、路由、gRPC、重试</td>
+</tr>
+<tr>
+<td><code dir="auto">blob-stream-broker</code></td>
+<td>Broker 入口、gRPC、租约与序号分配、刷写调度、内存压力、索引/对象缓存</td>
+</tr>
+<tr>
+<td><code dir="auto">blob-stream-consumer</code></td>
+<td>消费应用内的 bootstrap、分配协调、索引扫描、预取、解码、交付和提交</td>
+</tr>
+<tr>
+<td><code dir="auto">blob-stream-broker-discovery</code></td>
+<td>各调用进程中的静态/Kubernetes 发现和确定性分配函数</td>
+</tr>
+<tr>
+<td><code dir="auto">blob-stream-blob-store</code> / <code dir="auto">blob-stream-metadata-store</code></td>
+<td>被以上进程调用的存储接口；生产 S3/DynamoDB 和内存测试实现</td>
+</tr>
+<tr>
+<td><code dir="auto">blob-stream-proto</code> / <code dir="auto">blob-stream-types</code></td>
+<td>协议、配置、公共存储类型和编号计算</td>
+</tr>
+<tr>
+<td>运行配置、检查 CLI、测试工具与集成测试</td>
+<td>支持动态参数、诊断、故障注入和验证，不是另一套生产数据通道</td>
+</tr>
+</tbody>
+</table>
+<p>仓库为 Rust workspace，有 13 个成员。首次分析在相同提交下按 Git 跟踪文件的非空物理行粗略统计：自有代码 104,028 行，产品运行源码及协议 35,293 行，测试及测试设施 64,288 行，其余示例、工具、构建部署代码和形式化模型 4,447 行；Rust 占约 95.74%。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="112-与理解机制有关的默认值">11.2 与理解机制有关的默认值</h3><a class="sl-anchor-link" href="#112-与理解机制有关的默认值"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11.2 与理解机制有关的默认值”</span></a></div>
+<p>示例部署可以覆盖它们，例如 Terraform 参考的租约时间就不同。</p>
+<table>
+<thead>
+<tr>
+<th>字段或行为</th>
+<th>当前默认/要求</th>
+<th>谁使用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Topic <code dir="auto">partition_count</code>、<code dir="auto">num_writers</code>、<code dir="auto">retention</code></td>
+<td>必须提供合法正值/正时长</td>
+<td>所有参与方保持一致</td>
+</tr>
+<tr>
+<td>Producer <code dir="auto">writer_id</code></td>
+<td>未填为 0</td>
+<td>Producer</td>
+</tr>
+<tr>
+<td>Broker <code dir="auto">writer_id</code></td>
+<td>必须显式填</td>
+<td>Broker</td>
+</tr>
+<tr>
+<td>Producer 组批</td>
+<td>10,000 条或 1MiB，时间条件 200ms</td>
+<td>Producer；批量提交阈值不等于逐条硬拆分保证</td>
+</tr>
+<tr>
+<td>ProduceBatches 请求</td>
+<td>解码后的 Protobuf 消息硬上限 16MiB</td>
+<td>Producer 分组发送和 Broker 校验；与 S3 对象大小是不同限制</td>
+</tr>
+<tr>
+<td>Broker 刷写</td>
+<td>64MiB 或最大等待 1s</td>
+<td>Broker；另受调度和自适应策略影响</td>
+</tr>
+<tr>
+<td>单对象目标上限</td>
+<td>64MiB；不可拆的超大分区批次可能单独超过该值</td>
+<td>Broker</td>
+</tr>
+<tr>
+<td>序号预留基础量</td>
+<td>10,000</td>
+<td>Broker，可自适应增长</td>
+</tr>
+<tr>
+<td>生产分区租约/心跳</td>
+<td>30s / 10s</td>
+<td>Broker</td>
+</tr>
+<tr>
+<td>Topic 元数据窗口/最大发布延迟</td>
+<td>5min / 15s</td>
+<td>Broker 和 Consumer</td>
+</tr>
+<tr>
+<td>普通空轮询</td>
+<td>250ms 起，最高 2s</td>
+<td>Consumer</td>
+</tr>
+<tr>
+<td>Consumer 预取 payload 预算</td>
+<td>64MiB</td>
+<td>Consumer，空缓冲允许单个超大批次以保证前进</td>
+</tr>
+<tr>
+<td>消息对象缓存闲置过期</td>
+<td>10s</td>
+<td>Broker</td>
+</tr>
+<tr>
+<td>索引一致性 / 发布事务检查</td>
+<td>默认强一致读 / 默认关闭 fenced_metadata_writes</td>
+<td>Consumer / Broker</td>
+</tr>
+</tbody>
+</table>
+<p>可观测性包括 metrics、OTLP traces 和管理状态快照。排查时应区分 Producer 缓冲和重试、Broker 租约/预留/刷写阶段、Consumer 缓冲/扫描位置/提交位置，不能把“发送超时”“无新消息”“处理慢”全部归因于 S3 慢。仓库还有确定性时间测试、故障注入和 TLA+ 模型，但存在这些工具不等于已经证明所有部署条件下无数据损失。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="12-常见问题的直接答案">12. 常见问题的直接答案</h2><a class="sl-anchor-link" href="#12-常见问题的直接答案"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12. 常见问题的直接答案”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>可独立复述的答案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Broker 是 Deployment 吗，Producer 一定在 Kubernetes 吗</td>
+<td>参考部署是 Deployment；Producer 是业务内的库，静态地址也可运行，Kubernetes 不是唯一运行方式</td>
+</tr>
+<tr>
+<td>每次发送都查询 Kubernetes 吗</td>
+<td>否，初始化并持续 Watch，平时查本地成员和路由缓存</td>
+</tr>
+<tr>
+<td>客户端怎么访问 Kubernetes</td>
+<td>库内有 Kubernetes HTTP 客户端，需要 API 地址、Token/kubeconfig、RBAC 和网络可达</td>
+</tr>
+<tr>
+<td>Broker 没状态吗</td>
+<td>有大量内存状态；没有本地持久化消息日志，持久化依赖 S3/DynamoDB</td>
+</tr>
+<tr>
+<td>收到请求就返回成功吗</td>
+<td>否，对象和相关索引都持久化后才确认；超时仍可能已成功落存储</td>
+</tr>
+<tr>
+<td>多个 Producer、分区、Topic 能混在一个对象吗</td>
+<td>能，同一 Broker 合并自己负责的分区批次，每批独立压缩后拼接</td>
+</tr>
+<tr>
+<td>一个 Topic 的 20 个分区写几行索引</td>
+<td>若都在一个对象内，就是该 Topic 的一行，二进制字段内有 20 个条目</td>
+</tr>
+<tr>
+<td>一个对象含两个 Topic 呢</td>
+<td>Broker 写两行 Topic 索引，都指向该对象；不是 DynamoDB 自行生成</td>
+</tr>
+<tr>
+<td>S3 分区是目录吗</td>
+<td>否，分区编号在批次/索引中，文件用共享前缀和时间/Segment 编号命名</td>
+</tr>
+<tr>
+<td>为什么要分区</td>
+<td>稳定的数据流身份、序号与进度归属、并行和迁移单位</td>
+</tr>
+<tr>
+<td>为什么一个分区一个写入负责人</td>
+<td>当前用它集中管理序号和发布顺序，减少远程协调；多写入者可行但需另一个协调/进度协议</td>
+</tr>
+<tr>
+<td>取消 writer_id 会怎样</td>
+<td>单组多 Broker 在设计上可以正常工作；额外编号用于多组本地写入同一 Topic，不能用启动报错回答设计必要性</td>
+</tr>
+<tr>
+<td>writer_id 自动找到 Broker 吗</td>
+<td>不会，服务发现配置提供列表；部署者保证列表与编号一致</td>
+</tr>
+<tr>
+<td>Consumer 是 push 还是 pull</td>
+<td>Consumer 库后台主动轮询、预取；业务 next 从缓冲取，空闲退避、容量满暂停</td>
+</tr>
+<tr>
+<td>Broker 解压后推给 Consumer 吗</td>
+<td>Broker 返回原始字节，Consumer 解压；没有新消息推送协议</td>
+</tr>
+<tr>
+<td>每次都读数据库和 S3 吗</td>
+<td>缓存可复用历史索引和对象，兼容并发请求可合并；近期新增索引仍需查询，成本不会归零</td>
+</tr>
+<tr>
+<td>能按任意 Topic/offset 直接查询吗</td>
+<td>offset 还需分区；当前数据库没有消息序号二级索引，需要时间/来源位置或扫描</td>
+</tr>
+<tr>
+<td>Consumer commit 写在哪，谁写</td>
+<td>Consumer 库直接条件更新 DynamoDB 消费租约表，保存组/分区最新进度和来源</td>
+</tr>
+<tr>
+<td>commit 与消息索引逐行对应吗</td>
+<td>不对应；多条组/分区进度可指向同一索引，单条进度随读取更新来源，也不标记整个对象已消费</td>
+</tr>
+<tr>
+<td>Kafka 任意 Broker 都能写任意分区吗</td>
+<td>正常 Producer 写入发给分区 Leader，Follower 复制；一个 Broker 可承担多个 Leader 和 Follower</td>
+</tr>
+<tr>
+<td>Kafka 副本全没了还能靠元信息恢复吗</td>
+<td>不能；暂时失联可等有数据的合格副本恢复，所有数据副本损毁且无备份则无法重建消息</td>
+</tr>
+<tr>
+<td>Kafka 最新 offset 由 Controller 每条同步吗</td>
+<td>否，分区日志和 Fetch 复制管理 LEO/HW；Leader/副本分配由 KRaft 管，消费提交由内部 Topic 管</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="三分钟复述">三分钟复述</h3><a class="sl-anchor-link" href="#三分钟复述"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “三分钟复述”</span></a></div>
+<p>“Blob Stream 是面向高吞吐、成本优先的消息流系统。Producer 和 Consumer 嵌在业务进程，Broker 是可重建的服务。Producer 按 key 和配置算出分区，从服务发现缓存中选择负责人，通过 gRPC 发批次。Broker 用 DynamoDB 租约取得写入资格，批量预留序号，在内存分配；再把多个 Producer、分区和 Topic 的独立压缩批次合成 S3 对象。对象成功后，Broker 为每个对象中的每个 Topic 写一条 DynamoDB 索引，成功才确认。</p>
+<p>Consumer 主动查索引并拉数据。数据库按 Topic/时间窗口和 Segment 编号定位范围，不直接按消息 offset 查二进制内部。Broker 缓存索引和完整压缩对象，Consumer 解压并交付业务。业务完成后，Consumer 库把每组每分区的已处理序号和来源检查点写入另一张表，重启按检查点恢复。</p>
+<p>单分区单写入负责人是控制发布顺序、简化进度协议的实现选择；writer_id 则解决多组本地写入共享 Topic 的编号区分，两者不能混为一谈。系统允许重复，时钟、保留策略和发布租约检查影响保证边界。与 Kafka 相比，持久化从 Broker 日志副本转移到 S3 和 DynamoDB，降低本地状态管理，但引入远程存储成本、组批延迟和索引扫描取舍。”</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="13-事实核对入口">13. 事实核对入口</h2><a class="sl-anchor-link" href="#13-事实核对入口"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13. 事实核对入口”</span></a></div>
+<p>相对路径从本文件所在的 <code dir="auto">data-centric/docs</code> 解析。</p>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>本地证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设计、分区与写入</td>
+<td>[总览（本地：<code dir="auto">../blob-stream/docs/design/README.md</code>）、分区和序号（本地：<code dir="auto">../blob-stream/docs/design/offset-allocation.md</code>）、写入（本地：<code dir="auto">../blob-stream/docs/design/production.md</code>）</td>
+</tr>
+<tr>
+<td>存储、消费、协调</td>
+<td>存储（本地：<code dir="auto">../blob-stream/docs/design/storage.md</code>）、消费（本地：<code dir="auto">../blob-stream/docs/design/consumption.md</code>）、消费组（本地：<code dir="auto">../blob-stream/docs/design/consumer-coordination.md</code>）</td>
+</tr>
+<tr>
+<td>部署与运行约定</td>
+<td>基础设施（本地：<code dir="auto">../blob-stream/docs/infrastructure.md</code>）、运行（本地：<code dir="auto">../blob-stream/docs/operations.md</code>）、本地示例（本地：<code dir="auto">../blob-stream/examples/local-e2e/README.md</code>）、Kubernetes 参考（本地：<code dir="auto">../blob-stream/examples/deployment/README.md</code>）</td>
+</tr>
+<tr>
+<td>配置和格式</td>
+<td>config.proto（本地：<code dir="auto">../blob-stream/blob-stream-proto/proto/blobstream/v1/config.proto</code>）、broker.proto（本地：<code dir="auto">../blob-stream/blob-stream-proto/proto/blobstream/v1/broker.proto</code>）、metadata.proto（本地：<code dir="auto">../blob-stream/blob-stream-proto/proto/blobstream/v1/metadata.proto</code>）</td>
+</tr>
+<tr>
+<td>发现、路由、上传</td>
+<td>Kubernetes Watch（本地：<code dir="auto">../blob-stream/blob-stream-broker-discovery/src/k8s.rs</code>）、分配算法（本地：<code dir="auto">../blob-stream/blob-stream-broker-discovery/src/lib.rs</code>）、Producer（本地：<code dir="auto">../blob-stream/blob-stream-producer/src/producer.rs</code>）、刷写（本地：<code dir="auto">../blob-stream/blob-stream-broker/src/write/flush.rs</code>）</td>
+</tr>
+<tr>
+<td>数据库查询和提交</td>
+<td>消息索引（本地：<code dir="auto">../blob-stream/blob-stream-metadata-store/src/dynamo.rs</code>）、消费进度更新（本地：<code dir="auto">../blob-stream/blob-stream-metadata-store/src/consumer_group_leases_dynamo.rs</code>）</td>
+</tr>
+<tr>
+<td>拉取与缓存</td>
+<td>预取循环（本地：<code dir="auto">../blob-stream/blob-stream-consumer/src/iterator/prefetch.rs</code>）、解码（本地：<code dir="auto">../blob-stream/blob-stream-consumer/src/consumer/scan/decode.rs</code>）、对象缓存（本地：<code dir="auto">../blob-stream/blob-stream-broker/src/read/blob_cache.rs</code>）、索引缓存（本地：<code dir="auto">../blob-stream/blob-stream-broker/src/read/metadata_cache.rs</code>）</td>
+</tr>
+</tbody>
+</table>
+<p>Kafka 参考：<a href="https://kafka.apache.org/41/design/design/">4.1 设计与复制</a>、<a href="https://kafka.apache.org/41/operations/kraft/">KRaft</a>、<a href="https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html">Consumer 位置和提交</a>、<a href="https://github.com/apache/kafka/blob/4.1/metadata/src/main/resources/common/metadata/PartitionRecord.json">分区元信息字段</a>、<a href="https://github.com/apache/kafka/blob/4.1/clients/src/main/resources/common/message/FetchRequest.json">Fetch 请求</a>、<a href="https://github.com/apache/kafka/blob/4.1/clients/src/main/resources/common/message/FetchResponse.json">Fetch 响应</a>。</p>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/zh/data-infra/storage/curvine-cache/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>上一页<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Curvine：缓存原理、读写路径与应用接入</span></span></a><a href="/zh/data-infra/metadata/databricks-semantic-layer/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>下一页<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Building the Semantic Layer on Databricks — 解析与引申</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

@@ -1,0 +1,1113 @@
+<!DOCTYPE html><html lang="zh-CN" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Pi + Slime + ShopSimulator：Agent RL 训练实验报告 | 技术笔记</title><link rel="canonical" href="https://dubin555.github.io/zh/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="alternate" hreflang="zh-CN" href="https://dubin555.github.io/zh/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="alternate" hreflang="en" href="https://dubin555.github.io/en/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="alternate" hreflang="x-default" href="https://dubin555.github.io/zh/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.1"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Pi + Slime + ShopSimulator：Agent RL 训练实验报告"/><meta property="og:type" content="article"/><meta property="og:url" content="https://dubin555.github.io/zh/agent-infra/post-training/pi-slime-shopsimulator/"/><meta property="og:locale" content="zh-CN"/><meta property="og:description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><meta property="og:site_name" content="技术笔记"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.fQyEdnf0.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>跳转到内容</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/zh" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>技术笔记</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;搜索&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="搜索" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>搜索</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="搜索" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>取消</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CIcUPm-U.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择主题</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>深色</option><option value="light" data-astro-cid-2z5xp7gb>浅色</option><option value="auto" selected data-astro-cid-2z5xp7gb>自动</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择语言</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/post-training/pi-slime-shopsimulator/" selected data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="主要" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>菜单</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="1qjqusy" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>大数据与 Data Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM 数据处理</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/pretraining-data-cleaning-overview/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>大模型预训练数据清洗全景</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/fineweb-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FineWeb：网页预训练数据清洗管线详解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/laion-5b/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LAION-5B 论文笔记：数据构建、清洗与代码实践</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/datatrove-source-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataTrove 源码笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/vitra-egocentric-video/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VITRA：第一视角视频到具身训练数据的代码讲解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/omnibehavior/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OmniBehavior 研读笔记：用户行为模拟评测与 Lance 数据构建</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DCLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM 数据处理流程讲解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM 数据消融实验学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-exp-data/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM exp_data：Dataset、Model 与 Eval 的引用关系</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DataFlow</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflow-rayorch/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow、DataFlow-MM 与 RayOrch：原理与设计</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflow-mm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow-MM：多模态数据框架的设计模式</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflex/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlex：数据选择与数据混合</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>K8s 相关</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/kubernetes/kueue-queueing-preemption-webhook/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kueue：作用、排队、抢占与 Webhook 工作原理</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/kubernetes/skypilot-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SkyPilot 源码深度解析：从用户请求到云端执行全链路</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>数据存储</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/lance-iceberg-lakehouse/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>From BI to AI: Lance × Iceberg 双格式 Lakehouse</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/iceberg-from-hive/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>从 Hive 表格式的局限理解 Iceberg</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/curvine-cache/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Curvine：缓存原理、读写路径与应用接入</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/blob-stream/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Blob Stream：架构、读写原理与 Kafka 对照</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>元数据</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/databricks-semantic-layer/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building the Semantic Layer on Databricks — 解析与引申</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Apache Ossie</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/apache-ossie/apache-ossie/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/apache-ossie/ossie-ontology-spec/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie Ontology 规范（中译）</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>计算引擎</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/daft-architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Daft 架构导览：从 Python DataFrame 到 Swordfish</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/smallpond-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>smallpond 源码笔记：DataFrame、Ray 与 DuckDB</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/structured-streaming-platform-2018/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>基于 Structured Streaming 的实时作业平台（2018 旧博客）</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>可观测性与 ML 平台</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/observability-ml-platform/uber-michelangelo-prediction-logging/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Uber Michelangelo：Prediction Logging 与模型监控</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/observability-ml-platform/aliyun-aiops-challenge-2025/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>2025 阿里云 AIOps 挑战赛满分方案解读</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>观点与思考</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/opinions/ai-native-data-value/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>AI Native 企业与大数据价值清算</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>沙箱</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="12"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/sandbox/langgraph-code-agent-security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Code Agent 的安全</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>评测</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="13"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/paper-measuring-agents-in-production/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：Measuring Agents in Production</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/paper-mt-bench-chatbot-arena/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：MT-Bench 与 Chatbot Arena（LLM-as-a-Judge）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/ultrarag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>UltraRAG：RAG 评估框架解析</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>合成数据</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="14"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/dataarc-syndata-toolkit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataArc-SynData-Toolkit：合成数据与蒸馏工具包</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-datachef/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：DataChef，用 RL 自动生成数据配方</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-astra/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：ASTRA，自动合成 Agent 轨迹与强化学习环境</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SynthVision：医学 VQA 合成数据复现与实验</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-autoforge/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：AutoForge，Agent 强化学习环境自动合成</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>后训练</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="15"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/ppo-grpo-dpo/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>PPO、GRPO、DPO 理论推导</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/grpo-faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GRPO 常见问题解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/verl-grpo-pitfalls/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>veRL GRPO 训练踩坑记录</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/distillation-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>蒸馏消融实验：DeepSeek-R1 与 QwQ-32B 作为 Teacher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/agent-lightning/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent Lightning 项目心得</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/pi-slime-shopsimulator/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pi + Slime + ShopSimulator：Agent RL 训练实验报告</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/rl-tic-tac-toe/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>强化学习入门：井字棋</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM 相关</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="16"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="17"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openmanus-source-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus 源码解析（一）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openmanus-source-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus 源码解析（二）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/trae-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent 时代的探索与 Trae Agent 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/langgraph-agent-tracing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Agent 轨迹记录与分布式追踪</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/hf-agent-course-unit1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hugging Face Agent 课程 Unit 1 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/imo-solver-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>IMO 解题智能体框架</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/anthropic-long-running-harness/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Anthropic 长时间运行 Agent 的 Harness 设计</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/mcp-zero/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>MCP-Zero：大量 MCP 工具的调用方案</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/clickhouse-mcp-server/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>从零实现 ClickHouse MCP Server</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/agentic-data-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agentic Data Protocol（ADP）协议详解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/long-context-multi-turn/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>多轮对话上下文过长的解决方案</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/prompt-engineering-outdated/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>提示词工程过时了吗</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/vanna-text2sql/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Vanna：老牌 Text2SQL 实现解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openai-data-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenAI 内部数据 Agent 解读</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>RAG</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="18"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/lightrag-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LightRAG 源码剖析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/faiss/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAISS 向量检索学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/deepsearcher/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DeepSearcher 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/rag-long-doc-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG 长文解析（下）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/rag-long-doc-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG 长文解析（上）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/youtu-graphrag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Youtu-GraphRAG 源码问题记录</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>模型基础</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="19"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/micrograd/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>micrograd 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/nanogpt-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoGPT 解析（一）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/nanovlm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoVLM 学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/diffusion-minimal-unet/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Diffusion 入门：从最简 UNet 开始</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/onetrans/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OneTrans 学习笔记</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>推理与部署</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="20"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/inference/vllm-inference-flow/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>vLLM 源码浅析（一）：推理流程</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/inference/voxemw-voice-avatar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VoxEMW：实时语音数字人架构与数据流</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/zh/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>关于我</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择主题</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>深色</option><option value="light" data-astro-cid-2z5xp7gb>浅色</option><option value="auto" selected data-astro-cid-2z5xp7gb>自动</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择语言</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/post-training/pi-slime-shopsimulator/" selected data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>本页内容<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>概述</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-项目目的与最终结论" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. 项目目的与最终结论</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-系统中的四个组件" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. 系统中的四个组件</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-pi-在代码中的位置" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Pi 在代码中的位置</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-generatepy-什么时候被调用" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 generate.py 什么时候被调用</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-pi_harnesspy-做了什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 pi_harness.py 做了什么</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-一条任务是否启动一个-pi-和一个-sglang" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 一条任务是否启动一个 Pi 和一个 SGLang</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-两条端到端调用链" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. 两条端到端调用链</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-教师数据与-sft" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 教师数据与 SFT</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-在线-grpo" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 在线 GRPO</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-教师模型代码默认值与本次实验要分开" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. 教师模型：代码默认值与本次实验要分开</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-轨迹如何收集" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. 轨迹如何收集</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-教师轨迹" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 教师轨迹</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-在线-grpo-轨迹" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 在线 GRPO 轨迹</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-滚动上下文裁剪" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. 滚动上下文裁剪</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-教师轨迹如何变成-sft-样本" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. 教师轨迹如何变成 SFT 样本</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-为什么不能把裁剪后的整条轨迹简单放进一条样本" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 为什么不能把裁剪后的整条轨迹简单放进一条样本</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-因果注意力与-loss-mask" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 因果注意力与 loss mask</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-本次教师数据与-sft" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. 本次教师数据与 SFT</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#91-数据隔离" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.1 数据隔离</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#92-教师采集结果" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.2 教师采集结果</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#93-sft-数据" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.3 SFT 数据</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#94-三个尺寸的-sft" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.4 三个尺寸的 SFT</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-grpo-后训练" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. GRPO 后训练</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-eval-到底由谁评分" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. Eval 到底由谁评分</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#111-评测如何运行" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.1 评测如何运行</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#112-谁决定-pass-与否" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.2 谁决定 pass 与否</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-全部正式评测指标" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. 全部正式评测指标</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#121-如何解读" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.1 如何解读</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-9b-为什么会-oom" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. 9B 为什么会 OOM</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#131-每卡长期状态计算" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.1 每卡长期状态计算</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#132-sft-的实际-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.2 SFT 的实际 OOM</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#133-grpo-的实际-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.3 GRPO 的实际 OOM</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-显存优化分别改变了什么" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. 显存优化分别改变了什么</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-reward-hacking-检查" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. Reward hacking 检查</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#151-为什么模型不能直接伪造奖励" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.1 为什么模型不能直接伪造奖励</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#152-支持没有明显-hacking的证据" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.2 支持“没有明显 hacking”的证据</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#153-已发现的评分边界" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.3 已发现的评分边界</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#16-运行环境与主要产物" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>16. 运行环境与主要产物</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#17-推荐阅读顺序" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>17. 推荐阅读顺序</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#18-结论边界" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>18. 结论边界</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">本页内容</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>概述</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-项目目的与最终结论" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. 项目目的与最终结论</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-系统中的四个组件" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. 系统中的四个组件</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-pi-在代码中的位置" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Pi 在代码中的位置</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-generatepy-什么时候被调用" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 generate.py 什么时候被调用</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-pi_harnesspy-做了什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 pi_harness.py 做了什么</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-一条任务是否启动一个-pi-和一个-sglang" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 一条任务是否启动一个 Pi 和一个 SGLang</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-两条端到端调用链" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. 两条端到端调用链</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-教师数据与-sft" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 教师数据与 SFT</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-在线-grpo" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 在线 GRPO</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-教师模型代码默认值与本次实验要分开" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. 教师模型：代码默认值与本次实验要分开</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-轨迹如何收集" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. 轨迹如何收集</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-教师轨迹" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 教师轨迹</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-在线-grpo-轨迹" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 在线 GRPO 轨迹</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-滚动上下文裁剪" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. 滚动上下文裁剪</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-教师轨迹如何变成-sft-样本" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. 教师轨迹如何变成 SFT 样本</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-为什么不能把裁剪后的整条轨迹简单放进一条样本" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 为什么不能把裁剪后的整条轨迹简单放进一条样本</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-因果注意力与-loss-mask" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 因果注意力与 loss mask</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-本次教师数据与-sft" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. 本次教师数据与 SFT</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#91-数据隔离" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.1 数据隔离</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#92-教师采集结果" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.2 教师采集结果</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#93-sft-数据" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.3 SFT 数据</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#94-三个尺寸的-sft" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.4 三个尺寸的 SFT</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-grpo-后训练" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. GRPO 后训练</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-eval-到底由谁评分" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. Eval 到底由谁评分</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#111-评测如何运行" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.1 评测如何运行</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#112-谁决定-pass-与否" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.2 谁决定 pass 与否</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-全部正式评测指标" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. 全部正式评测指标</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#121-如何解读" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.1 如何解读</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-9b-为什么会-oom" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. 9B 为什么会 OOM</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#131-每卡长期状态计算" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.1 每卡长期状态计算</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#132-sft-的实际-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.2 SFT 的实际 OOM</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#133-grpo-的实际-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.3 GRPO 的实际 OOM</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-显存优化分别改变了什么" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. 显存优化分别改变了什么</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-reward-hacking-检查" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. Reward hacking 检查</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#151-为什么模型不能直接伪造奖励" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.1 为什么模型不能直接伪造奖励</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#152-支持没有明显-hacking的证据" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.2 支持“没有明显 hacking”的证据</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#153-已发现的评分边界" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.3 已发现的评分边界</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#16-运行环境与主要产物" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>16. 运行环境与主要产物</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#17-推荐阅读顺序" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>17. 推荐阅读顺序</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#18-结论边界" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>18. 结论边界</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="zh-CN" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Pi + Slime + ShopSimulator：Agent RL 训练实验报告</h1><p class="note-date" data-astro-cid-u72m6wot>写于 <time datetime="2026-09-01" data-astro-cid-u72m6wot>2026-09-01</time></p></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>安装和执行命令以 README.md 为准。本文中的实验数字来自 2026-08-31 至 2026-09-01 在当前机器完成的实际运行，不等同于 README 中更早的历史实验。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="1-项目目的与最终结论">1. 项目目的与最终结论</h2><a class="sl-anchor-link" href="#1-项目目的与最终结论"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. 项目目的与最终结论”</span></a></div>
+<p>项目要把通用语言模型训练成能够在 ShopSimulator 中完成多轮购物任务的 Agent。模型不能只生成一句答案，而要反复执行以下循环：</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">读取当前对话</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 生成 shop_reset 或 shop_act 工具调用</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ ShopSimulator 执行动作并返回页面、状态和奖励</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 将工具结果加入对话</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 再次请求模型</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 直到购买完成、环境结束或达到 40 个模型 turn</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="读取当前对话  → 生成 shop_reset 或 shop_act 工具调用  → ShopSimulator 执行动作并返回页面、状态和奖励  → 将工具结果加入对话  → 再次请求模型  → 直到购买完成、环境结束或达到 40 个模型 turn"><div></div></button></div></figure></div>
+<p>本次实际路线是：</p>
+<ol>
+<li>用 Azure GPT-5.6 Luna 驱动 Pi，尝试采集 512 个任务的教师轨迹。</li>
+<li>筛出 365 条合格轨迹，按教师回答轮次展开成 2,974 条 SFT 样本。</li>
+<li>分别对 Qwen3.5-2B、4B、9B 做 1 epoch SFT。</li>
+<li>三个 SFT 模型分别在 500 个独立任务上做 1 epoch GRPO。</li>
+<li>在与训练集不重叠的 200 个任务上统一评测 Base、SFT、GRPO 和 Luna 教师。</li>
+</ol>
+<p>核心结果是：三个尺寸的 GRPO 都比各自 SFT 提高了选对商品率和严格成功率；9B GRPO 是最强学生模型，严格成功率为 39.0%，Luna 教师为 44.5%。这是同一测试集上的一次 <code dir="auto">k=1</code> 实测，不是多 seed 均值。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="2-系统中的四个组件">2. 系统中的四个组件</h2><a class="sl-anchor-link" href="#2-系统中的四个组件"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. 系统中的四个组件”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>负责什么</th>
+<th>不负责什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen 或 Luna 模型</td>
+<td>根据当前上下文生成下一段 assistant 回答或工具调用</td>
+<td>不执行工具，不维护购物环境</td>
+</tr>
+<tr>
+<td>Pi</td>
+<td>维护多轮对话、请求模型、解析和执行工具、把工具结果送入下一轮</td>
+<td>不更新模型参数，不计算 GRPO advantage</td>
+</tr>
+<tr>
+<td>Slime</td>
+<td>启动 SGLang、组织 rollout、保存在线训练信息、计算 SFT/GRPO loss、更新模型</td>
+<td>教师采集时不代理 Luna 请求</td>
+</tr>
+<tr>
+<td>ShopSimulator</td>
+<td>执行 reset、搜索、点击和购买动作，维护环境状态并计算奖励</td>
+<td>不决定模型下一步动作</td>
+</tr>
+</tbody>
+</table>
+<p>因此，Pi 不是模型，也不是环境。它是模型和 ShopSimulator 之间的 Agent runtime。</p>
+<p>一个具体交互如下：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_reset()</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回“购买某种商品”的任务</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_act("search[关键词]")</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回搜索结果</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_act("click[商品]")</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回商品页</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_act("click[buy now]")</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回 done、reward 和各项评分</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="assistant → shop_reset()tool      → 返回“购买某种商品”的任务assistant → shop_act(&quot;search[关键词]&quot;)tool      → 返回搜索结果assistant → shop_act(&quot;click[商品]&quot;)tool      → 返回商品页assistant → shop_act(&quot;click[buy now]&quot;)tool      → 返回 done、reward 和各项评分"><div></div></button></div></figure></div>
+<p>如果没有 Pi，项目就必须自己实现消息历史、工具调用解析、工具执行、异常处理、循环请求、停止条件和请求前的上下文裁剪。使用 Pi 是为了复用这些通用 Agent 能力。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="3-pi-在代码中的位置">3. Pi 在代码中的位置</h2><a class="sl-anchor-link" href="#3-pi-在代码中的位置"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. Pi 在代码中的位置”</span></a></div>
+<p>理解整个 Pi 路径不能只看一个 Python 文件和一个 TypeScript 文件。主要代码关系如下：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/pi_harness.py</code></td>
+<td>为一条 rollout 建立独立 Pi 配置，启动 Pi 子进程，读取事件并处理退出</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/shop_extension.ts</code></td>
+<td>注册购物工具，访问 ShopSimulator，在每次模型请求前裁剪旧工具结果</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/collect_sft.py</code></td>
+<td>教师数据采集入口，直接让 Pi 请求教师 endpoint</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/generate.py</code></td>
+<td>Slime 在线 RL 和本机模型评测的一条 candidate 入口</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/slime/agent/adapters/common.py</code></td>
+<td>把 Pi 的模型请求转给 SGLang，并记录每轮 token 和旧策略 log probability</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/slime/agent/trajectory.py</code></td>
+<td>把同一 session 的多个模型 turn 整理成一个或多个 Slime 训练片段</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/prepare_sft.py</code></td>
+<td>将合格教师轨迹转换成逐 turn SFT 样本</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/summarize_eval.py</code></td>
+<td>合并同一 candidate 的片段并生成最终评测文件</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/common.py</code></td>
+<td>根据环境原始结果计算统一指标</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="31-generatepy-什么时候被调用">3.1 <code dir="auto">generate.py</code> 什么时候被调用</h3><a class="sl-anchor-link" href="#31-generatepy-什么时候被调用"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.1 generate.py 什么时候被调用”</span></a></div>
+<p>它只用于 Slime 管理的在线 RL 和本机模型 Eval。调用链是：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Slime rollout</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 为任务创建 candidate</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 调用 examples.ShopSimulator.generate.generate</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ generate() 建 session 并调用 run_pi()</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Slime rollout  → 为任务创建 candidate  → 调用 examples.ShopSimulator.generate.generate  → generate() 建 session 并调用 run_pi()"><div></div></button></div></figure></div>
+<p>教师 SFT 采集不经过它：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">collect_sft.py → collect_one() → run_pi() → Luna endpoint</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="collect_sft.py → collect_one() → run_pi() → Luna endpoint"><div></div></button></div></figure></div>
+<p>已经准备好的 SFT 数据训练也不经过它：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">run_sft.sh</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ sft_rollout 读取 turn_examples.jsonl</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 构造 token_ids 和 loss_mask</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Megatron 更新参数</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="run_sft.sh  → sft_rollout 读取 turn_examples.jsonl  → 构造 token_ids 和 loss_mask  → Megatron 更新参数"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="32-pi_harnesspy-做了什么">3.2 <code dir="auto">pi_harness.py</code> 做了什么</h3><a class="sl-anchor-link" href="#32-pi_harnesspy-做了什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.2 pi_harness.py 做了什么”</span></a></div>
+<p>每次 <code dir="auto">run_pi()</code> 调用代表一条独立 Pi 运行：</p>
+<ol>
+<li>设置任务编号、rollout session、环境 URL 和上下文保留条数。</li>
+<li>创建本条 rollout 独有的临时 Pi 配置目录。</li>
+<li>写入本次模型 provider、base URL、模型名和上下文长度。</li>
+<li>关闭用户全局 extension、skill、prompt、theme 和 Pi 自带 compaction，避免个人配置污染实验。</li>
+<li>只加载购物 extension，启动 Pi 子进程。</li>
+<li>按行读取 Pi 输出的 JSONL event，提取工具调用、done、reward 和错误。</li>
+<li>环境终止时结束 Pi；超时时结束整个 Pi 进程组。</li>
+<li>读取每轮真实请求上下文，随后删除临时配置目录。</li>
+</ol>
+<p>独立的是 Pi 进程、对话和环境 session；共享的是教师 endpoint 或 SGLang 服务，以及 ShopSimulator HTTP 服务。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="33-一条任务是否启动一个-pi-和一个-sglang">3.3 一条任务是否启动一个 Pi 和一个 SGLang</h3><a class="sl-anchor-link" href="#33-一条任务是否启动一个-pi-和一个-sglang"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.3 一条任务是否启动一个 Pi 和一个 SGLang”</span></a></div>
+<ul>
+<li>每条教师采集尝试、RL candidate 或 Eval candidate，都会启动一个新的 Pi 子进程。</li>
+<li>一次本机 Eval 只启动一个 SGLang engine；200 个任务共享这个 engine。9B Eval 的 engine 跨两张 GPU。</li>
+<li>在线 RL 的多个 Pi 共享所在 rollout 进程内的 adapter；adapter 再请求共享的 SGLang router。</li>
+<li>所有任务可以共享一个 ShopSimulator HTTP 地址，但服务内部为活动 rollout 分配不同环境槽。</li>
+</ul>
+<p>例如两个并发任务访问的都是 <code dir="auto">/api/shop_agent</code>，请求中却带有不同的 <code dir="auto">rollout_session_id</code> 和 <code dir="auto">env_idx</code>。服务端检查 session 与环境槽的绑定，所以页面状态和任务进度不会串到另一条轨迹。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="4-两条端到端调用链">4. 两条端到端调用链</h2><a class="sl-anchor-link" href="#4-两条端到端调用链"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4. 两条端到端调用链”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="41-教师数据与-sft">4.1 教师数据与 SFT</h3><a class="sl-anchor-link" href="#41-教师数据与-sft"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.1 教师数据与 SFT”</span></a></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">collect_sft.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 每次尝试启动一个 Pi</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Pi 直接请求 Luna</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ shop_extension.ts 调用 ShopSimulator 的独立环境槽</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 保存完整 Pi event 和每轮真实请求上下文</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 筛选合格轨迹</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ prepare_sft.py 按 assistant turn 生成样本</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Slime 构造 token 和 loss mask</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Megatron 更新 Qwen3.5</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="collect_sft.py  → 每次尝试启动一个 Pi  → Pi 直接请求 Luna  → shop_extension.ts 调用 ShopSimulator 的独立环境槽  → 保存完整 Pi event 和每轮真实请求上下文  → 筛选合格轨迹  → prepare_sft.py 按 assistant turn 生成样本  → Slime 构造 token 和 loss mask  → Megatron 更新 Qwen3.5"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="42-在线-grpo">4.2 在线 GRPO</h3><a class="sl-anchor-link" href="#42-在线-grpo"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.2 在线 GRPO”</span></a></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Slime 为每个任务采样 4 个 candidate</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 对每个 candidate 调用 generate.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 建立唯一 adapter session 并启动 Pi</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Pi 请求共享 adapter</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 请求共享 SGLang</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ ShopSimulator 执行动作并返回 reward</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 逐 turn 记录 token 和旧策略 log probability</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ trajectory 代码形成训练片段</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 同任务 4 个 candidate 计算相对 advantage</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Megatron 更新学生模型</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Slime 为每个任务采样 4 个 candidate  → 对每个 candidate 调用 generate.py  → 建立唯一 adapter session 并启动 Pi  → Pi 请求共享 adapter  → adapter 请求共享 SGLang  → ShopSimulator 执行动作并返回 reward  → adapter 逐 turn 记录 token 和旧策略 log probability  → trajectory 代码形成训练片段  → 同任务 4 个 candidate 计算相对 advantage  → Megatron 更新学生模型"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="5-教师模型代码默认值与本次实验要分开">5. 教师模型：代码默认值与本次实验要分开</h2><a class="sl-anchor-link" href="#5-教师模型代码默认值与本次实验要分开"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5. 教师模型：代码默认值与本次实验要分开”</span></a></div>
+<p>仓库采集脚本原来的默认示例是 DeepSeek provider 和 <code dir="auto">deepseek-v4-flash</code>。这是代码可配置的默认值，不代表本次实验实际使用的教师。</p>
+<p>本次数据采集和教师评测实际使用：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">provider：Azure OpenAI compatible endpoint</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">deployment：gpt-5.6-luna</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Azure 响应模型版本：gpt-5.6-luna-2026-07-09</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">context window 配置：1,000,000 token</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">单次回答上限：2,048 token</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="provider：Azure OpenAI compatible endpointdeployment：gpt-5.6-lunaAzure 响应模型版本：gpt-5.6-luna-2026-07-09context window 配置：1,000,000 token单次回答上限：2,048 token"><div></div></button></div></figure></div>
+<p>访问凭证按请求动态获取，没有写入数据或仓库。每条原始轨迹还会记录实际 provider、模型名、base URL、context window 和 max tokens，因此审计某次采集时应以轨迹记录为准，不能仅看脚本默认值。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="6-轨迹如何收集">6. 轨迹如何收集</h2><a class="sl-anchor-link" href="#6-轨迹如何收集"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6. 轨迹如何收集”</span></a></div>
+<p>教师轨迹和在线 GRPO 轨迹服务于不同训练目标，所以保存内容不同。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="61-教师轨迹">6.1 教师轨迹</h3><a class="sl-anchor-link" href="#61-教师轨迹"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.1 教师轨迹”</span></a></div>
+<p>教师采集会从 Pi 标准输出保留 session、agent、turn、message 和 tool execution 等事件，再重建：</p>
+<ul>
+<li>system、assistant 和 tool result 消息；</li>
+<li>工具名称、调用参数、开始和结束事件；</li>
+<li>done、reward、reward detail、工具调用数和错误；</li>
+<li>session、耗时和模型配置；</li>
+<li>每次真正发给教师的上下文副本；</li>
+<li>是否通过质量筛选及失败原因。</li>
+</ul>
+<p>每次尝试写入：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">输出目录/raw/任务编号/样本编号.json</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="输出目录/raw/任务编号/样本编号.json"><div></div></button></div></figure></div>
+<p>只有环境成功结束、reward 达标、工具调用合法且上下文校验一致的轨迹才进入 SFT 数据。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="62-在线-grpo-轨迹">6.2 在线 GRPO 轨迹</h3><a class="sl-anchor-link" href="#62-在线-grpo-轨迹"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.2 在线 GRPO 轨迹”</span></a></div>
+<p>每个模型 turn 经过：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Pi 发出 /v1/chat/completions</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 将消息渲染为 prompt_ids</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ SGLang 返回 output_ids、output_log_probs 和 finish_reason</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 把回答返回 Pi，同时记录该 turn</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Pi 发出 /v1/chat/completions  → adapter 将消息渲染为 prompt_ids  → SGLang 返回 output_ids、output_log_probs 和 finish_reason  → adapter 把回答返回 Pi，同时记录该 turn"><div></div></button></div></figure></div>
+<p>在线训练主要保存 <code dir="auto">prompt_ids</code>、<code dir="auto">output_ids</code>、旧策略的 <code dir="auto">output_log_probs</code>、结束原因和消息结构。任务结束后，再附加环境 reward、任务编号、工具调用次数和终止原因。</p>
+<p>一条 candidate 不一定只形成一个训练片段。如果下一轮 prompt 能安全延续已有 token 序列，就继续拼接；如果滚动裁剪导致较早位置发生无法安全吸收的变化，就从该 turn 建立新片段。属于同一 candidate 的所有片段保留相同 reward 和 candidate 身份。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="7-滚动上下文裁剪">7. 滚动上下文裁剪</h2><a class="sl-anchor-link" href="#7-滚动上下文裁剪"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7. 滚动上下文裁剪”</span></a></div>
+<p>本项目关闭了 Pi 自带 compaction，使用购物 extension 的 context hook。每次即将请求模型时执行：</p>
+<ol>
+<li>找到历史中所有 <code dir="auto">shop_act</code> 的工具结果。</li>
+<li>保留最近 3 条完整结果。</li>
+<li>把更早的结果内容替换为占位文本（见下方代码块）。</li>
+<li>保留消息角色以及工具调用和结果的配对关系。</li>
+<li>将实际发送给模型的上下文写入 trace。</li>
+</ol>
+<p>第 3 步使用的占位文本是：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">[旧的 shop_act 工具结果已裁剪；done=false]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="[旧的 shop_act 工具结果已裁剪；done=false]"><div></div></button></div></figure></div>
+<p>这不是一次性处理，而是每次模型请求前重新计算。假设有五次 <code dir="auto">shop_act</code> 结果 <code dir="auto">R1</code> 至 <code dir="auto">R5</code>：</p>
+<table>
+<thead>
+<tr>
+<th>当前要生成</th>
+<th>已产生的结果</th>
+<th>模型本轮看到的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1</td>
+<td>无</td>
+<td>无</td>
+</tr>
+<tr>
+<td>A2</td>
+<td>R1</td>
+<td>R1 完整</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>R1、R2</td>
+<td>R1、R2 完整</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>R1、R2、R3</td>
+<td>三条都完整</td>
+</tr>
+<tr>
+<td>A5</td>
+<td>R1、R2、R3、R4</td>
+<td>R1 为占位文本，R2 至 R4 完整</td>
+</tr>
+<tr>
+<td>下一轮</td>
+<td>R1 至 R5</td>
+<td>R1、R2 为占位文本，R3 至 R5 完整</td>
+</tr>
+</tbody>
+</table>
+<p>完整 Pi event 中仍保留原始工具响应；context trace 保存模型当时真正看到的占位版本。训练 SFT 时使用后者，不会把已裁剪的旧结果恢复成全文。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="8-教师轨迹如何变成-sft-样本">8. 教师轨迹如何变成 SFT 样本</h2><a class="sl-anchor-link" href="#8-教师轨迹如何变成-sft-样本"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8. 教师轨迹如何变成 SFT 样本”</span></a></div>
+<p>每个 assistant turn 生成一条样本：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">该轮教师实际看到的上下文 + 该轮教师回答 = 一条 SFT 样本</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="该轮教师实际看到的上下文 + 该轮教师回答 = 一条 SFT 样本"><div></div></button></div></figure></div>
+<p>例如训练 A5 时，输入中的 R1 已经是占位文本，训练目标只有 A5。转换器还会根据完整事件重新计算一份预期上下文，与真实 context trace 比较；不一致的轨迹不会进入数据。</p>
+<p>最终文件是：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">/nvme0/datasets/pi-slime-shop/sft_512_luna_20260831/prepared/turn_examples.jsonl</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="/nvme0/datasets/pi-slime-shop/sft_512_luna_20260831/prepared/turn_examples.jsonl"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="81-为什么不能把裁剪后的整条轨迹简单放进一条样本">8.1 为什么不能把裁剪后的整条轨迹简单放进一条样本</h3><a class="sl-anchor-link" href="#81-为什么不能把裁剪后的整条轨迹简单放进一条样本"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.1 为什么不能把裁剪后的整条轨迹简单放进一条样本”</span></a></div>
+<p>没有滚动裁剪时，多轮对话理论上可以表示成一条静态序列：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">system, user, A1, R1, A2, R2, A3, R3, ...</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="system, user, A1, R1, A2, R2, A3, R3, ..."><div></div></button></div></figure></div>
+<p>对所有 assistant token 设置监督即可。</p>
+<p>有滚动裁剪时，生成 A4 时 R1 是全文，生成 A5 时同一个 R1 已变成占位文本。一条静态序列中的 R1 不能同时是两种内容，因此按 turn 保存，才能严格复现教师每次决策时的输入。</p>
+<p>当前代码无论某条轨迹是否实际触发裁剪，都统一按 assistant turn 建样本。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="82-因果注意力与-loss-mask">8.2 因果注意力与 loss mask</h3><a class="sl-anchor-link" href="#82-因果注意力与-loss-mask"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.2 因果注意力与 loss mask”</span></a></div>
+<p>滚动裁剪只改变数据组织，没有关闭因果注意力。每条样本仍进行标准 next-token prediction：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">L_i = -log P(x_i | x_0, x_1, ..., x_{i-1})</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="L_i = -log P(x_i | x_0, x_1, ..., x_{i-1})"><div></div></button></div></figure></div>
+<p>假设 token 序列简写为：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">[系统 S, 用户 U, 历史回答 H, 工具结果 T, 当前回答 A, 当前回答 B]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="[系统 S, 用户 U, 历史回答 H, 工具结果 T, 当前回答 A, 当前回答 B]"><div></div></button></div></figure></div>
+<p>目标位置的 mask 是：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">[0, 0, 0, 0, 1, 1]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="[0, 0, 0, 0, 1, 1]"><div></div></button></div></figure></div>
+<p>最终 loss 为：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">L = sum(mask_i × -log P(x_i | x_&lt;i)) / sum(mask_i)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="L = sum(mask_i × -log P(x_i | x_<i)) / sum(mask_i)"><div></div></button></div></figure></div>
+<p>因此只有预测 A 和 B 的误差进入 loss。S、U、H、T 的 mask 虽然为 0，它们仍参加前向计算，并通过因果注意力影响 A 和 B。<code dir="auto">mask=0</code> 表示不监督该位置，不表示模型看不到它。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="9-本次教师数据与-sft">9. 本次教师数据与 SFT</h2><a class="sl-anchor-link" href="#9-本次教师数据与-sft"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9. 本次教师数据与 SFT”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="91-数据隔离">9.1 数据隔离</h3><a class="sl-anchor-link" href="#91-数据隔离"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.1 数据隔离”</span></a></div>
+<p>仓库直接附带 <code dir="auto">sft</code>、<code dir="auto">rl</code>、<code dir="auto">dev</code>、<code dir="auto">official_test</code> 四个任务池，分别有 13,156、6,577、2,193、1,495 行。实际实验使用其中已经保存好的 <code dir="auto">sft_512.jsonl</code>、<code dir="auto">rl_500.jsonl</code> 和 <code dir="auto">official_test_200.jsonl</code>。这些文件不是在训练或 Eval 启动时临时生成的；当前仓库也没有保留从完整任务池选出这三个实验子集的生成脚本，因此可以验证它们的内容和隔离关系，但不能仅凭当前代码还原最初的抽样算法。</p>
+<p>每一行只保存 Pi 的启动提示和任务 metadata。具体购物目标不直接写在 prompt 中，而是由 Pi 调用 <code dir="auto">shop_reset</code> 后，ShopSimulator 根据该行的 <code dir="auto">task_id</code> 返回。<code dir="auto">official_test_200.jsonl</code> 的 200 个 <code dir="auto">task_id</code> 唯一，并且都是 1,495 行 <code dir="auto">official_test.jsonl</code> 的成员。</p>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>任务数</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>教师采集与 SFT</td>
+<td>512</td>
+<td><code dir="auto">1ba9235729ce223272b7e628dc833307384528398d9c9539649d7db5e765d0c8</code></td>
+</tr>
+<tr>
+<td>GRPO</td>
+<td>500</td>
+<td><code dir="auto">cc656ea23193ea6dc067c86b2e907c31a01877ad6a94c72c2b9ccb8deca3f387</code></td>
+</tr>
+<tr>
+<td>official test</td>
+<td>200</td>
+<td><code dir="auto">139e30385e7e0cb2e71cd1a26318110110b2eaa9d56bf0a7ec9b457868313500</code></td>
+</tr>
+</tbody>
+</table>
+<p>按 <code dir="auto">task_id</code> 检查后三者两两没有交集。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="92-教师采集结果">9.2 教师采集结果</h3><a class="sl-anchor-link" href="#92-教师采集结果"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.2 教师采集结果”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>实测值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>尝试任务</td>
+<td>512</td>
+</tr>
+<tr>
+<td>通过筛选的轨迹</td>
+<td>365</td>
+</tr>
+<tr>
+<td>任务覆盖率</td>
+<td>71.2891%</td>
+</tr>
+<tr>
+<td>未通过轨迹</td>
+<td>147</td>
+</tr>
+<tr>
+<td>满奖励轨迹</td>
+<td>259</td>
+</tr>
+<tr>
+<td>通过轨迹平均奖励</td>
+<td>0.907805</td>
+</tr>
+<tr>
+<td>全部轨迹累计耗时</td>
+<td>23,312.517 秒</td>
+</tr>
+<tr>
+<td>教师回答次数</td>
+<td>3,973</td>
+</tr>
+<tr>
+<td>记录的总 token</td>
+<td>7,176,619</td>
+</tr>
+<tr>
+<td>输入 token</td>
+<td>400,201</td>
+</tr>
+<tr>
+<td>输出 token</td>
+<td>182,880</td>
+</tr>
+<tr>
+<td>缓存读取 token</td>
+<td>661,575</td>
+</tr>
+<tr>
+<td>缓存写入 token</td>
+<td>5,931,963</td>
+</tr>
+</tbody>
+</table>
+<p>任务覆盖率的计算是 <code dir="auto">365 ÷ 512 = 71.2891%</code>：512 个不同任务各尝试一次，其中 365 个任务留下至少一条合格轨迹。它不是商品类别覆盖率，也不是 Eval 成功率。</p>
+<p>总 token 来自 Azure usage 字段，包含缓存读取和缓存写入；reasoning token 属于输出 token，不重复相加。147 条未通过轨迹都没有完成环境任务且奖励为零。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="93-sft-数据">9.3 SFT 数据</h3><a class="sl-anchor-link" href="#93-sft-数据"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.3 SFT 数据”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>实测值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>通过轨迹</td>
+<td>365</td>
+</tr>
+<tr>
+<td>逐 turn SFT 样本</td>
+<td>2,974</td>
+</tr>
+<tr>
+<td>上下文轨迹不一致</td>
+<td>0</td>
+</tr>
+<tr>
+<td>超过 16,384 token 的样本</td>
+<td>0</td>
+</tr>
+<tr>
+<td>平均样本长度</td>
+<td>2,067.928 token</td>
+</tr>
+<tr>
+<td>P95 样本长度</td>
+<td>4,013 token</td>
+</tr>
+<tr>
+<td>最大样本长度</td>
+<td>5,943 token</td>
+</tr>
+<tr>
+<td>平均监督目标长度</td>
+<td>36.159 token</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="94-三个尺寸的-sft">9.4 三个尺寸的 SFT</h3><a class="sl-anchor-link" href="#94-三个尺寸的-sft"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.4 三个尺寸的 SFT”</span></a></div>
+<p>三个模型使用相同的 2,974 条语义样本，并用各自 tokenizer 重新生成 token 和 loss mask。每个模型训练 1 epoch；全局 batch size 为 2，所以都是 1,487 个 optimizer step。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>Qwen3.5-2B</th>
+<th>Qwen3.5-4B</th>
+<th>Qwen3.5-9B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练轮数</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>optimizer step</td>
+<td>1,487</td>
+<td>1,487</td>
+<td>1,487</td>
+</tr>
+<tr>
+<td>并行方式</td>
+<td>2 路 data parallel</td>
+<td>2 路 data parallel</td>
+<td>2 路 tensor parallel</td>
+</tr>
+<tr>
+<td>optimizer CPU offload</td>
+<td>无</td>
+<td>无</td>
+<td>25%</td>
+</tr>
+<tr>
+<td>actor 训练耗时</td>
+<td>545.169 秒</td>
+<td>972.717 秒</td>
+<td>2,373.930 秒</td>
+</tr>
+<tr>
+<td>吞吐</td>
+<td>11,291.849 token/s</td>
+<td>6,328.632 token/s</td>
+<td>2,593.154 token/s</td>
+</tr>
+<tr>
+<td>最后一个 step loss</td>
+<td>0.119018</td>
+<td>0.097600</td>
+<td>0.133636</td>
+</tr>
+</tbody>
+</table>
+<p>2B 的峰值学习率为 <code dir="auto">1e-5</code>，余弦衰减到 <code dir="auto">1e-6</code>，warmup 比例为 5%。三次正式训练都导出了 Megatron 和 Hugging Face checkpoint。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="10-grpo-后训练">10. GRPO 后训练</h2><a class="sl-anchor-link" href="#10-grpo-后训练"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10. GRPO 后训练”</span></a></div>
+<p>每个模型都从自己的 SFT checkpoint 开始，在相同的 500 个任务上训练 1 epoch：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">每个任务 4 个 candidate</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">每个 rollout 批次 5 个任务</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">500 个任务 ÷ 5 = 100 个 rollout 批次</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">500 × 4 = 2,000 条 candidate</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">100 次 optimizer update</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="每个任务 4 个 candidate每个 rollout 批次 5 个任务500 个任务 ÷ 5 = 100 个 rollout 批次500 × 4 = 2,000 条 candidate100 次 optimizer update"><div></div></button></div></figure></div>
+<p>共同配置包括：学习率 <code dir="auto">1e-6</code>、KL 系数 <code dir="auto">0.001</code>、<code dir="auto">low_var_kl</code>、clip 下界 <code dir="auto">0.2</code>、上界 <code dir="auto">0.28</code>、temperature <code dir="auto">1.0</code>、最多 40 个模型 turn、保留最近 3 条完整工具结果。</p>
+<p>ShopSimulator 先为每条 candidate 返回环境 reward；同一任务的 4 个 reward 再做组内中心化和可选标准差归一化，得到 GRPO advantage。SFT 只模仿教师回答，而 GRPO 直接使用这个相对 advantage 更新策略。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>Qwen3.5-2B</th>
+<th>Qwen3.5-4B</th>
+<th>Qwen3.5-9B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>并行方式</td>
+<td>2 路 data parallel</td>
+<td>2 路 data parallel</td>
+<td>2 路 tensor parallel</td>
+</tr>
+<tr>
+<td>optimizer CPU offload</td>
+<td>无</td>
+<td>无</td>
+<td>50%</td>
+</tr>
+<tr>
+<td>log-prob 分块</td>
+<td>无</td>
+<td>无</td>
+<td>1,024 token</td>
+</tr>
+<tr>
+<td>任务 / candidate</td>
+<td>500 / 2,000</td>
+<td>500 / 2,000</td>
+<td>500 / 2,000</td>
+</tr>
+<tr>
+<td>turn fragment</td>
+<td>5,678</td>
+<td>15,287</td>
+<td>14,655</td>
+</tr>
+<tr>
+<td>非零奖励方差任务组</td>
+<td>332（66.4%）</td>
+<td>311（62.2%）</td>
+<td>256（51.2%）</td>
+</tr>
+<tr>
+<td>正奖励 candidate</td>
+<td>1,930（96.5%）</td>
+<td>1,938（96.9%）</td>
+<td>1,941（97.05%）</td>
+</tr>
+<tr>
+<td>candidate 平均奖励</td>
+<td>0.765148</td>
+<td>0.802047</td>
+<td>0.807765</td>
+</tr>
+<tr>
+<td>环境正常终止</td>
+<td>1,993</td>
+<td>1,984</td>
+<td>1,978</td>
+</tr>
+<tr>
+<td>Agent 主动停止</td>
+<td>3</td>
+<td>1</td>
+<td>9</td>
+</tr>
+<tr>
+<td>达到 turn 上限</td>
+<td>4</td>
+<td>15</td>
+<td>13</td>
+</tr>
+<tr>
+<td>optimizer step</td>
+<td>100</td>
+<td>100</td>
+<td>100</td>
+</tr>
+<tr>
+<td>step time 总和</td>
+<td>4,305.499 秒</td>
+<td>6,825.627 秒</td>
+<td>10,623.996 秒</td>
+</tr>
+<tr>
+<td>最后一个总 loss</td>
+<td>1.352822e-05</td>
+<td>9.828806e-06</td>
+<td>7.133721e-06</td>
+</tr>
+<tr>
+<td>最后一个 KL loss</td>
+<td>0.013530</td>
+<td>0.009832</td>
+<td>0.007136</td>
+</tr>
+</tbody>
+</table>
+<p>三次正式 GRPO 都保留了全部 500 个任务组和 2,000 条 candidate；记录的 loss、policy loss、KL loss 和梯度范数均为有限值。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="11-eval-到底由谁评分">11. Eval 到底由谁评分</h2><a class="sl-anchor-link" href="#11-eval-到底由谁评分"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11. Eval 到底由谁评分”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="111-评测如何运行">11.1 评测如何运行</h3><a class="sl-anchor-link" href="#111-评测如何运行"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11.1 评测如何运行”</span></a></div>
+<p><code dir="auto">official_test_200.jsonl</code> 每行是一个任务，共 200 行。<code dir="auto">run_eval.sh</code> 启动一次 Ray/Slime 评测作业和一个共享 SGLang engine，然后对每个任务生成一个 candidate：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">读入一行测试任务</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Slime 调用 generate.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 为该任务启动一个 Pi</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Pi 与 ShopSimulator 多轮交互</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ ShopSimulator 在购买或结束时返回评分</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 保存 rollout dump</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 下一个任务继续复用同一个 SGLang engine</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="读入一行测试任务  → Slime 调用 generate.py  → 为该任务启动一个 Pi  → Pi 与 ShopSimulator 多轮交互  → ShopSimulator 在购买或结束时返回评分  → 保存 rollout dump  → 下一个任务继续复用同一个 SGLang engine"><div></div></button></div></figure></div>
+<p>评测只 rollout，不执行参数更新。本机模型使用 temperature <code dir="auto">1.0</code>、rollout seed 42、最大上下文 16,384 token；Luna 使用 Azure endpoint，没有显式设置相同的 temperature 和 seed。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="112-谁决定-pass-与否">11.2 谁决定 pass 与否</h3><a class="sl-anchor-link" href="#112-谁决定-pass-与否"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11.2 谁决定 pass 与否”</span></a></div>
+<p>真正对购物结果评分的是 ShopSimulator，不是 Pi、SGLang 或语言模型。购买动作发生后，环境返回：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">done</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">reward</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_type</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_att</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_option</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_price</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">purchase_asin</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">goal_asin</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="donerewardr_typer_attr_optionr_pricepurchase_asingoal_asin"><div></div></button></div></figure></div>
+<p><code dir="auto">generate.py</code> 只接收并保存环境结果：只有 <code dir="auto">done=true</code> 时保留环境 reward，否则训练用 reward 强制为 0。<code dir="auto">summarize_eval.py</code> 将同一 candidate 的多个片段合并，随后由 <code dir="auto">common.py</code> 按固定定义汇总：</p>
+<ul>
+<li>完成：存在环境 <code dir="auto">reward_detail</code>。</li>
+<li>正奖励：<code dir="auto">reward &gt; 0</code>。</li>
+<li>严格成功：<code dir="auto">r_type</code>、<code dir="auto">r_att</code>、<code dir="auto">r_option</code>、<code dir="auto">r_price</code> 全部等于 1。</li>
+<li><code dir="auto">r_hard</code>：四个子分数相乘。</li>
+<li>选对商品：实际购买 ASIN 等于数据中的目标 ASIN。</li>
+</ul>
+<p>例如一条结果为：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_type=1, r_att=1, r_option=1, r_price=0.5</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="r_type=1, r_att=1, r_option=1, r_price=0.5"><div></div></button></div></figure></div>
+<p>那么它可能得到正奖励，但不是严格成功，<code dir="auto">r_hard = 1 × 1 × 1 × 0.5 = 0.5</code>。</p>
+<p>由于本次 <code dir="auto">k=1</code>，每个任务只尝试一次，所以“某任务至少一次成功”的 pass@1 就等于 200 条单次结果的成功比例。题内 reward variance 全为 0 也只是因为每题只有一个 candidate，不能解释为模型生成完全确定。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="12-全部正式评测指标">12. 全部正式评测指标</h2><a class="sl-anchor-link" href="#12-全部正式评测指标"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12. 全部正式评测指标”</span></a></div>
+<p>每组都包含相同的 200 个测试任务，每题采样一次。</p>
+<table>
+<thead>
+<tr>
+<th>模型阶段</th>
+<th>完成率</th>
+<th>正奖励 pass@1</th>
+<th>选对商品 pass@1</th>
+<th>严格成功 pass@1</th>
+<th><code dir="auto">r_type</code></th>
+<th><code dir="auto">r_att</code></th>
+<th><code dir="auto">r_option</code></th>
+<th><code dir="auto">r_price</code></th>
+<th><code dir="auto">r_loose</code></th>
+<th><code dir="auto">r_hard</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3.5-2B Base</td>
+<td>2.0%</td>
+<td>0.5%</td>
+<td>0.0%</td>
+<td>0.0%</td>
+<td>0.020000</td>
+<td>0.000833</td>
+<td>0.000000</td>
+<td>0.005000</td>
+<td>0.001250</td>
+<td>0.000000</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B SFT</td>
+<td>100.0%</td>
+<td>93.5%</td>
+<td>34.5%</td>
+<td>21.0%</td>
+<td>1.000000</td>
+<td>0.606346</td>
+<td>0.279167</td>
+<td>0.765000</td>
+<td>0.569282</td>
+<td>0.249012</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B GRPO</td>
+<td>100.0%</td>
+<td>97.5%</td>
+<td>47.5%</td>
+<td>33.0%</td>
+<td>1.000000</td>
+<td>0.728276</td>
+<td>0.413333</td>
+<td>0.830000</td>
+<td>0.681106</td>
+<td>0.379274</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B Base</td>
+<td>60.0%</td>
+<td>59.5%</td>
+<td>28.5%</td>
+<td>15.5%</td>
+<td>0.600000</td>
+<td>0.433405</td>
+<td>0.182500</td>
+<td>0.540000</td>
+<td>0.399799</td>
+<td>0.168786</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B SFT</td>
+<td>98.5%</td>
+<td>92.5%</td>
+<td>36.5%</td>
+<td>25.0%</td>
+<td>0.985000</td>
+<td>0.635124</td>
+<td>0.318333</td>
+<td>0.810000</td>
+<td>0.597258</td>
+<td>0.281818</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B GRPO</td>
+<td>96.0%</td>
+<td>93.0%</td>
+<td>47.0%</td>
+<td>35.5%</td>
+<td>0.960000</td>
+<td>0.742096</td>
+<td>0.434167</td>
+<td>0.785000</td>
+<td>0.686402</td>
+<td>0.394446</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B Base</td>
+<td>26.0%</td>
+<td>25.5%</td>
+<td>14.0%</td>
+<td>7.0%</td>
+<td>0.260000</td>
+<td>0.200214</td>
+<td>0.095000</td>
+<td>0.230000</td>
+<td>0.186314</td>
+<td>0.085036</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B SFT</td>
+<td>95.0%</td>
+<td>91.0%</td>
+<td>42.0%</td>
+<td>28.0%</td>
+<td>0.950000</td>
+<td>0.670958</td>
+<td>0.340000</td>
+<td>0.805000</td>
+<td>0.624330</td>
+<td>0.311190</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B GRPO</td>
+<td>99.5%</td>
+<td>97.5%</td>
+<td>51.0%</td>
+<td>39.0%</td>
+<td>0.995000</td>
+<td>0.765328</td>
+<td>0.452500</td>
+<td>0.835000</td>
+<td>0.711599</td>
+<td>0.424702</td>
+</tr>
+<tr>
+<td>Azure GPT-5.6 Luna 教师</td>
+<td>88.0%</td>
+<td>86.5%</td>
+<td>51.0%</td>
+<td>44.5%</td>
+<td>0.880000</td>
+<td>0.705833</td>
+<td>0.510000</td>
+<td>0.820000</td>
+<td>0.683956</td>
+<td>0.481315</td>
+</tr>
+</tbody>
+</table>
+<p>结果文件还包含以下采样统计：</p>
+<table>
+<thead>
+<tr>
+<th>模型阶段</th>
+<th>全零奖励任务比例</th>
+<th>题内奖励方差不为零的任务比例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3.5-2B Base</td>
+<td>99.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B SFT</td>
+<td>6.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B GRPO</td>
+<td>2.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B Base</td>
+<td>40.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B SFT</td>
+<td>7.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B GRPO</td>
+<td>7.0%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B Base</td>
+<td>74.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B SFT</td>
+<td>9.0%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B GRPO</td>
+<td>2.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Azure GPT-5.6 Luna 教师</td>
+<td>13.5%</td>
+<td>0.0%</td>
+</tr>
+</tbody>
+</table>
+<p>题内奖励方差比例全为零是因为每题只有一个 candidate，不能据此判断模型推理是否确定。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="121-如何解读">12.1 如何解读</h3><a class="sl-anchor-link" href="#121-如何解读"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12.1 如何解读”</span></a></div>
+<ul>
+<li>2B、4B、9B 的 GRPO 相对各自 SFT，严格成功率分别提高 12、10.5、11 个百分点。</li>
+<li>选对商品率分别提高 13、10.5、9 个百分点。</li>
+<li>9B GRPO 的严格成功率是学生模型最高值 39.0%；Luna 仍高 5.5 个百分点。</li>
+<li>9B GRPO 与 Luna 的选对商品率都是 51.0%，但 Luna 的 <code dir="auto">r_hard</code> 更高，说明选到商品后满足全部要求的质量仍有差距。</li>
+<li>4B Base 明显高于 9B Base。这里只跑了一个 seed，且两者停止行为不同，不能据此推导“模型越大越差”。</li>
+</ul>
+<p>完成率和严格成功率不是同一指标。例如 2B SFT 的完成率为 100%，但严格成功率只有 21%，说明它能稳定执行到购买结束，却经常没有同时满足全部要求。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="13-9b-为什么会-oom">13. 9B 为什么会 OOM</h2><a class="sl-anchor-link" href="#13-9b-为什么会-oom"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13. 9B 为什么会 OOM”</span></a></div>
+<p>9B 模型的 Hugging Face 权重实际有 9,653,104,368 个参数，权重文件共 19,306,216,416 byte，即 17.98 GiB。训练不只保存 BF16 权重，还需要梯度、FP32 主参数、Adam 一阶动量、Adam 二阶动量、激活值和临时张量。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="131-每卡长期状态计算">13.1 每卡长期状态计算</h3><a class="sl-anchor-link" href="#131-每卡长期状态计算"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.1 每卡长期状态计算”</span></a></div>
+<p>9B 使用两张 GPU 做 tensor parallel。Megatron 日志显示每个 rank 实际拥有 5,285,884,416 个本地参数，不能简单用总参数量除以 2。训练配置中模型权重为 BF16；主梯度、FP32 主参数和两份 Adam 状态为 FP32。</p>
+<table>
+<thead>
+<tr>
+<th>每卡状态</th>
+<th>计算</th>
+<th>估算显存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BF16 模型权重</td>
+<td>5,285,884,416 × 2 byte</td>
+<td>9.846 GiB</td>
+</tr>
+<tr>
+<td>FP32 主梯度</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>FP32 主参数</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>Adam 一阶动量</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>Adam 二阶动量</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>合计</td>
+<td>5,285,884,416 × 18 byte</td>
+<td><strong>88.612 GiB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>单卡物理容量只有 93.02 GiB，长期状态之后理论上只剩约 4.41 GiB，但 activation、logits、CUDA context、NCCL buffer 和 allocator 保留空间还没有计入。</p>
+<p>CPU offload 移动的是 FP32 主参数和两份 Adam 动量；BF16 权重和主梯度仍留在 GPU：</p>
+<table>
+<thead>
+<tr>
+<th>Offload 比例</th>
+<th>每卡长期状态估算</th>
+<th>比无 offload 少占用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0%</td>
+<td>88.612 GiB</td>
+<td>0 GiB</td>
+</tr>
+<tr>
+<td>25%</td>
+<td>73.843 GiB</td>
+<td>14.769 GiB</td>
+</tr>
+<tr>
+<td>50%</td>
+<td>59.074 GiB</td>
+<td>29.537 GiB</td>
+</tr>
+<tr>
+<td>100%</td>
+<td>29.537 GiB</td>
+<td>59.074 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>25% offload 的正式 SFT 在清理缓存前实测占用达到 89.76 GiB。减去 73.843 GiB 长期状态，其他动态和运行时占用的观测差值为 15.917 GiB。用它做量级说明，无 offload 会达到约：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">88.612 + 15.917 = 104.529 GiB &gt; 93.02 GiB</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="88.612 + 15.917 = 104.529 GiB > 93.02 GiB"><div></div></button></div></figure></div>
+<p>这不是峰值精确预测，因为实际 OOM 会在所有状态建立完成前发生；它说明为什么仅靠两张 GPU tensor parallel 仍然不够。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="132-sft-的实际-oom">13.2 SFT 的实际 OOM</h3><a class="sl-anchor-link" href="#132-sft-的实际-oom"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.2 SFT 的实际 OOM”</span></a></div>
+<p>失败发生在第一个 <code dir="auto">optimizer.step()</code>，不是发生在前向：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">前向</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 反向并生成梯度</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ FusedAdam 第一次延迟创建 optimizer 状态</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 创建 exp_avg_sq 还需 1.89 GiB</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ GPU 只剩 1.49 GiB</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ OOM</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="前向  → 反向并生成梯度  → FusedAdam 第一次延迟创建 optimizer 状态  → 创建 exp_avg_sq 还需 1.89 GiB  → GPU 只剩 1.49 GiB  → OOM"><div></div></button></div></figure></div>
+<p>100% optimizer CPU offload 能运行，但单步太慢。正式 SFT 选择 25% offload，在 CPU 更新约四分之一参数对应的 optimizer 状态，最终完成 1,487 step。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="133-grpo-的实际-oom">13.3 GRPO 的实际 OOM</h3><a class="sl-anchor-link" href="#133-grpo-的实际-oom"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.3 GRPO 的实际 OOM”</span></a></div>
+<p>GRPO 还要计算参考模型和当前策略的 log-prob、KL 与 policy loss。Qwen3.5 词表大小为 248,320；两张 GPU tensor parallel 后，每卡负责 124,160 个词。若一次处理 12,288 个 token，一个 FP32 log-prob 临时张量为：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">12,288 × 124,160 × 4 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">= 6,102,712,320 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">= 5.6836 GiB</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="12,288 × 124,160 × 4 byte= 6,102,712,320 byte= 5.6836 GiB"><div></div></button></div></figure></div>
+<p>日志恰好显示需要再申请 5.68 GiB，而当时只剩 4.28 GiB，因此第一次 GRPO 探测 OOM。</p>
+<p>按 1,024 token 分块后，单个临时张量降到：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">1,024 × 124,160 × 4 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">= 508,559,360 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">≈ 485 MiB</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="1,024 × 124,160 × 4 byte= 508,559,360 byte≈ 485 MiB"><div></div></button></div></figure></div>
+<p>第二次探测仍然失败：实际需要约 476 MiB，但只剩约 290 MiB。最终同时使用 50% optimizer CPU offload 和 1,024-token log-prob 分块，才完成全部 100 个 GRPO step。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="14-显存优化分别改变了什么">14. 显存优化分别改变了什么</h2><a class="sl-anchor-link" href="#14-显存优化分别改变了什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “14. 显存优化分别改变了什么”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>改变的内容</th>
+<th>主要减少什么</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tensor parallel</td>
+<td>将同一模型的矩阵和词表维度切到两张 GPU</td>
+<td>每卡权重、梯度和 logits 宽度</td>
+<td>增加两卡通信</td>
+</tr>
+<tr>
+<td>Activation recomputation</td>
+<td>前向不长期保留全部中间激活，反向时重算</td>
+<td>activation</td>
+<td>增加计算量</td>
+</tr>
+<tr>
+<td>动态 batch 与每卡 12,288 token 上限</td>
+<td>按实际 token 数组织 micro-batch</td>
+<td>避免多个长序列叠加过大 activation</td>
+<td>不能单独解决大词表 logits 峰值</td>
+</tr>
+<tr>
+<td>Optimizer CPU offload</td>
+<td>在 CPU 保存并更新一部分 optimizer 状态</td>
+<td>GPU 上长期存在的 optimizer 状态</td>
+<td>增加 CPU 计算和 GPU/CPU 传输</td>
+</tr>
+<tr>
+<td>1,024-token log-prob 分块</td>
+<td>沿 token 维逐块计算 logits 和 softmax</td>
+<td>log-prob 临时峰值</td>
+<td>增加循环和 kernel 调用</td>
+</tr>
+<tr>
+<td>SGLang 与训练 colocate</td>
+<td>rollout 和训练分阶段复用同一组 GPU</td>
+<td>不需额外一组 rollout GPU</td>
+<td>阶段切换时必须精细管理显存</td>
+</tr>
+</tbody>
+</table>
+<p>最终配置：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>SFT</th>
+<th>GRPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B</td>
+<td>2 路 data parallel，无正式 OOM</td>
+<td>2 路 data parallel，无正式 OOM</td>
+</tr>
+<tr>
+<td>4B</td>
+<td>2 路 data parallel，无正式 OOM</td>
+<td>2 路 data parallel，无正式 OOM</td>
+</tr>
+<tr>
+<td>9B</td>
+<td>2 路 tensor parallel、activation recomputation、25% optimizer CPU offload</td>
+<td>2 路 tensor parallel、50% optimizer CPU offload、1,024-token log-prob 分块</td>
+</tr>
+</tbody>
+</table>
+<p>9B 正式运行前共出现一次 SFT OOM 和两次 GRPO OOM；这些失败探测不计入正式训练结果。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="15-reward-hacking-检查">15. Reward hacking 检查</h2><a class="sl-anchor-link" href="#15-reward-hacking-检查"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15. Reward hacking 检查”</span></a></div>
+<p>当前没有发现可以确认的 reward hacking，但也不能声称完全排除。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="151-为什么模型不能直接伪造奖励">15.1 为什么模型不能直接伪造奖励</h3><a class="sl-anchor-link" href="#151-为什么模型不能直接伪造奖励"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15.1 为什么模型不能直接伪造奖励”</span></a></div>
+<p>模型只能生成 ShopSimulator 动作，不能直接提交 reward。环境执行购买后返回 done、reward、子分数、购买 ASIN 和目标 ASIN；未正常完成的轨迹训练 reward 强制为 0。GRPO 只对同一任务的环境 reward 计算相对 advantage，普通文本不会被解析成奖励。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="152-支持没有明显-hacking的证据">15.2 支持“没有明显 hacking”的证据</h3><a class="sl-anchor-link" href="#152-支持没有明显-hacking的证据"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15.2 支持“没有明显 hacking”的证据”</span></a></div>
+<p>在与 GRPO 训练任务无交集的测试集上，三个尺寸的松弛奖励、选对商品率和严格成功率都同时提高：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th><code dir="auto">r_loose</code>：SFT → GRPO</th>
+<th>选对商品率：SFT → GRPO</th>
+<th>严格成功率：SFT → GRPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B</td>
+<td>0.569282 → 0.681106</td>
+<td>34.5% → 47.5%</td>
+<td>21.0% → 33.0%</td>
+</tr>
+<tr>
+<td>4B</td>
+<td>0.597258 → 0.686402</td>
+<td>36.5% → 47.0%</td>
+<td>25.0% → 35.5%</td>
+</tr>
+<tr>
+<td>9B</td>
+<td>0.624330 → 0.711599</td>
+<td>42.0% → 51.0%</td>
+<td>28.0% → 39.0%</td>
+</tr>
+</tbody>
+</table>
+<p>如果只提高松弛 reward，却降低选对商品率和严格成功率，会构成明显警报；本次没有出现这种模式。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="153-已发现的评分边界">15.3 已发现的评分边界</h3><a class="sl-anchor-link" href="#153-已发现的评分边界"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15.3 已发现的评分边界”</span></a></div>
+<p>正奖励不等于成功。2B、4B、9B GRPO 的正奖励率分别为 97.5%、93.0%、97.5%，严格成功率只有 33.0%、35.5%、39.0%。不能把接近 100% 的正奖励描述成接近 100% 的任务成功。</p>
+<p>还发现少量“四个子分数全为 1，但购买 ASIN 与目标 ASIN 不同”的轨迹：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>严格成功轨迹</th>
+<th>购买 ASIN 与目标不同</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B GRPO</td>
+<td>66</td>
+<td>1</td>
+</tr>
+<tr>
+<td>4B GRPO</td>
+<td>71</td>
+<td>4</td>
+</tr>
+<tr>
+<td>9B GRPO</td>
+<td>78</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Luna 教师</td>
+<td>89</td>
+<td>2</td>
+</tr>
+</tbody>
+</table>
+<p>这不一定是 reward hacking：同一需求可能有多个满足所有条件的商品，且 Luna 也出现该现象。但当前“严格成功”只要求四个子分数为 1，并不要求 ASIN 等于数据预设目标。如果业务要求唯一目标商品，这就是奖励定义缺口；如果允许等价商品，则需要人工复核这些替代商品。</p>
+<p>训练和 Eval 使用同一个 ShopSimulator 评分逻辑，没有独立人工评审或第二评分器。如果评分器存在系统性漏洞，模型可能在训练集和测试集同时利用，当前指标无法完全识别。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="16-运行环境与主要产物">16. 运行环境与主要产物</h2><a class="sl-anchor-link" href="#16-运行环境与主要产物"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “16. 运行环境与主要产物”</span></a></div>
+<p>运行环境：2 × NVIDIA H100 NVL，单卡 95,830 MiB；Python 3.12.14；PyTorch 2.11.0+cu129；Transformers 5.12.1；Ray 2.57.0；SGLang 0.5.15.post1；Pi 0.84.2。</p>
+<p>主要产物均位于挂载盘：</p>
+<ul>
+<li>教师数据：<code dir="auto">/nvme0/datasets/pi-slime-shop/sft_512_luna_20260831</code></li>
+<li>2B SFT：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/sft_luna_512_20260831_gbs2_dp2</code></li>
+<li>2B GRPO：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/rl_luna_sft_rl500_20260831</code></li>
+<li>4B SFT：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/sft_luna_4b_20260901_gbs2_dp2</code></li>
+<li>4B GRPO：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/rl_luna_4b_sft_rl500_20260901_dp2</code></li>
+<li>9B SFT：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/sft_luna_9b_20260901_gbs2_tp2_v4_cpuopt25</code></li>
+<li>9B GRPO：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/rl_luna_9b_sft_rl500_20260901_tp2_cpuopt50_chunk1024</code></li>
+<li>Luna Eval：<code dir="auto">/nvme0/datasets/pi-slime-shop/teacher_luna_official200_20260901/eval_results.json</code></li>
+</ul>
+<p>各学生模型正式 Eval 文件：</p>
+<ul>
+<li>2B Base：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/eval_base_official200_20260831/eval_results.json</code></li>
+<li>2B SFT：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/eval_sft_official200_20260831/eval_results.json</code></li>
+<li>2B GRPO：<code dir="auto">/nvme1/verl_outputs/pi-slime-shop/eval_rl_official200_20260831/eval_results.json</code></li>
+<li>4B Base/SFT/GRPO：分别位于 <code dir="auto">eval_4b_base_official200_20260901_v2</code>、<code dir="auto">eval_4b_sft_official200_20260901</code>、<code dir="auto">eval_4b_grpo_official200_20260901</code></li>
+<li>9B Base/SFT/GRPO：分别位于 <code dir="auto">eval_9b_base_official200_20260901</code>、<code dir="auto">eval_9b_sft_official200_20260901</code>、<code dir="auto">eval_9b_grpo_official200_20260901</code></li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="17-推荐阅读顺序">17. 推荐阅读顺序</h2><a class="sl-anchor-link" href="#17-推荐阅读顺序"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “17. 推荐阅读顺序”</span></a></div>
+<ol>
+<li><code dir="auto">config/shop_rl.json</code>：先看候选数、长度和自定义入口。</li>
+<li><code dir="auto">generate.py</code>：看 Slime 如何建立 candidate session、启动 Pi、接收 reward。</li>
+<li><code dir="auto">pi_harness.py</code>：看 Pi 配置、进程和事件解析。</li>
+<li><code dir="auto">shop_extension.ts</code>：看工具、环境调用和滚动裁剪。</li>
+<li>adapter 与 trajectory 代码：看在线 token 记录和训练片段形成。</li>
+<li><code dir="auto">collect_sft.py</code> 与 <code dir="auto">prepare_sft.py</code>：看教师轨迹落盘和逐 turn 样本。</li>
+<li>SFT rollout、mask 和 loss 代码：看 loss mask 如何进入最终 loss。</li>
+<li><code dir="auto">run_eval.sh</code>、<code dir="auto">summarize_eval.py</code> 与 <code dir="auto">common.py</code>：看 Eval 启动、结果合并和 pass 定义。</li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="18-结论边界">18. 结论边界</h2><a class="sl-anchor-link" href="#18-结论边界"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “18. 结论边界”</span></a></div>
+<p>本次实验确认了这条工程路径可以在两张 H100 NVL 上完成 2B、4B、9B 的教师 SFT、GRPO 和统一 Eval。GRPO 在三个尺寸上都提高了 held-out 测试集的严格成功率，9B GRPO 是当前最强学生模型。</p>
+<p>同时需要保留三个边界：第一，每题只采样一次，没有多 seed 置信区间；第二，Luna 与本机 SGLang 的采样实现并不完全相同；第三，训练和 Eval 共用同一环境评分器，reward hacking 只能说“未发现明确证据”，不能说“已经完全排除”。</p>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/zh/agent-infra/post-training/agent-lightning/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>上一页<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Agent Lightning 项目心得</span></span></a><a href="/zh/agent-infra/post-training/rl-tic-tac-toe/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>下一页<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>强化学习入门：井字棋</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

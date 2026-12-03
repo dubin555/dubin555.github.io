@@ -1,0 +1,722 @@
+<!DOCTYPE html><html lang="zh-CN" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>DCLM 数据消融实验学习笔记 | 技术笔记</title><link rel="canonical" href="https://dubin555.github.io/zh/data-infra/llm-data-processing/dclm/dclm-ablation/"/><link rel="alternate" hreflang="zh-CN" href="https://dubin555.github.io/zh/data-infra/llm-data-processing/dclm/dclm-ablation/"/><link rel="alternate" hreflang="en" href="https://dubin555.github.io/en/data-infra/llm-data-processing/dclm/dclm-ablation/"/><link rel="alternate" hreflang="x-default" href="https://dubin555.github.io/zh/data-infra/llm-data-processing/dclm/dclm-ablation/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.1"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="DCLM 数据消融实验学习笔记"/><meta property="og:type" content="article"/><meta property="og:url" content="https://dubin555.github.io/zh/data-infra/llm-data-processing/dclm/dclm-ablation/"/><meta property="og:locale" content="zh-CN"/><meta property="og:description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><meta property="og:site_name" content="技术笔记"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.fQyEdnf0.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>跳转到内容</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/zh" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>技术笔记</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;搜索&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="搜索" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>搜索</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="搜索" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>取消</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CIcUPm-U.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择主题</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>深色</option><option value="light" data-astro-cid-2z5xp7gb>浅色</option><option value="auto" selected data-astro-cid-2z5xp7gb>自动</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择语言</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/data-infra/llm-data-processing/dclm/dclm-ablation/" selected data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="主要" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>菜单</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="1qjqusy" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>大数据与 Data Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM 数据处理</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/pretraining-data-cleaning-overview/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>大模型预训练数据清洗全景</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/fineweb-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FineWeb：网页预训练数据清洗管线详解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/laion-5b/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LAION-5B 论文笔记：数据构建、清洗与代码实践</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/datatrove-source-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataTrove 源码笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/vitra-egocentric-video/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VITRA：第一视角视频到具身训练数据的代码讲解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/omnibehavior/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OmniBehavior 研读笔记：用户行为模拟评测与 Lance 数据构建</span></a></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DCLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM 数据处理流程讲解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-ablation/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM 数据消融实验学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dclm/dclm-exp-data/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM exp_data：Dataset、Model 与 Eval 的引用关系</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DataFlow</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflow-rayorch/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow、DataFlow-MM 与 RayOrch：原理与设计</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflow-mm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow-MM：多模态数据框架的设计模式</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/llm-data-processing/dataflow/dataflex/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlex：数据选择与数据混合</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>K8s 相关</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/kubernetes/kueue-queueing-preemption-webhook/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kueue：作用、排队、抢占与 Webhook 工作原理</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/kubernetes/skypilot-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SkyPilot 源码深度解析：从用户请求到云端执行全链路</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>数据存储</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/lance-iceberg-lakehouse/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>From BI to AI: Lance × Iceberg 双格式 Lakehouse</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/iceberg-from-hive/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>从 Hive 表格式的局限理解 Iceberg</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/curvine-cache/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Curvine：缓存原理、读写路径与应用接入</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/storage/blob-stream/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Blob Stream：架构、读写原理与 Kafka 对照</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>元数据</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/databricks-semantic-layer/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building the Semantic Layer on Databricks — 解析与引申</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Apache Ossie</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/apache-ossie/apache-ossie/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/metadata/apache-ossie/ossie-ontology-spec/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie Ontology 规范（中译）</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>计算引擎</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/daft-architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Daft 架构导览：从 Python DataFrame 到 Swordfish</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/smallpond-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>smallpond 源码笔记：DataFrame、Ray 与 DuckDB</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/compute-engines/structured-streaming-platform-2018/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>基于 Structured Streaming 的实时作业平台（2018 旧博客）</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>可观测性与 ML 平台</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/observability-ml-platform/uber-michelangelo-prediction-logging/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Uber Michelangelo：Prediction Logging 与模型监控</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/observability-ml-platform/aliyun-aiops-challenge-2025/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>2025 阿里云 AIOps 挑战赛满分方案解读</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>观点与思考</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/data-infra/opinions/ai-native-data-value/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>AI Native 企业与大数据价值清算</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>沙箱</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="12"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/sandbox/langgraph-code-agent-security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Code Agent 的安全</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>评测</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="13"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/paper-measuring-agents-in-production/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：Measuring Agents in Production</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/paper-mt-bench-chatbot-arena/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：MT-Bench 与 Chatbot Arena（LLM-as-a-Judge）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/evaluation/ultrarag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>UltraRAG：RAG 评估框架解析</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>合成数据</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="14"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/dataarc-syndata-toolkit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataArc-SynData-Toolkit：合成数据与蒸馏工具包</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-datachef/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：DataChef，用 RL 自动生成数据配方</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-astra/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：ASTRA，自动合成 Agent 轨迹与强化学习环境</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SynthVision：医学 VQA 合成数据复现与实验</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/synthetic-data/paper-autoforge/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>论文：AutoForge，Agent 强化学习环境自动合成</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>后训练</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="15"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/ppo-grpo-dpo/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>PPO、GRPO、DPO 理论推导</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/grpo-faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GRPO 常见问题解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/verl-grpo-pitfalls/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>veRL GRPO 训练踩坑记录</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/distillation-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>蒸馏消融实验：DeepSeek-R1 与 QwQ-32B 作为 Teacher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/agent-lightning/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent Lightning 项目心得</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pi + Slime + ShopSimulator：Agent RL 训练实验报告</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/agent-infra/post-training/rl-tic-tac-toe/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>强化学习入门：井字棋</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM 相关</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="16"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="17"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openmanus-source-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus 源码解析（一）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openmanus-source-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus 源码解析（二）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/trae-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agent 时代的探索与 Trae Agent 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/langgraph-agent-tracing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Agent 轨迹记录与分布式追踪</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/hf-agent-course-unit1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hugging Face Agent 课程 Unit 1 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/imo-solver-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>IMO 解题智能体框架</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/anthropic-long-running-harness/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Anthropic 长时间运行 Agent 的 Harness 设计</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/mcp-zero/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>MCP-Zero：大量 MCP 工具的调用方案</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/clickhouse-mcp-server/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>从零实现 ClickHouse MCP Server</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/agentic-data-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agentic Data Protocol（ADP）协议详解</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/long-context-multi-turn/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>多轮对话上下文过长的解决方案</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/prompt-engineering-outdated/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>提示词工程过时了吗</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/vanna-text2sql/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Vanna：老牌 Text2SQL 实现解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/agent/openai-data-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenAI 内部数据 Agent 解读</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>RAG</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="18"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/lightrag-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LightRAG 源码剖析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/faiss/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAISS 向量检索学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/deepsearcher/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DeepSearcher 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/rag-long-doc-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG 长文解析（下）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/rag-long-doc-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG 长文解析（上）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/rag/youtu-graphrag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Youtu-GraphRAG 源码问题记录</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>模型基础</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="19"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/micrograd/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>micrograd 解析</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/nanogpt-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoGPT 解析（一）</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/nanovlm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoVLM 学习笔记</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/diffusion-minimal-unet/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Diffusion 入门：从最简 UNet 开始</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/model-basics/onetrans/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OneTrans 学习笔记</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>推理与部署</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="20"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/zh/llm/inference/vllm-inference-flow/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>vLLM 源码浅析（一）：推理流程</span></a></li><li data-astro-cid-rmhv4bp6><a href="/zh/llm/inference/voxemw-voice-avatar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VoxEMW：实时语音数字人架构与数据流</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/zh/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>关于我</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择主题</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>深色</option><option value="light" data-astro-cid-2z5xp7gb>浅色</option><option value="auto" selected data-astro-cid-2z5xp7gb>自动</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>选择语言</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/data-infra/llm-data-processing/dclm/dclm-ablation/" selected data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>本页内容<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>概述</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-dclm-的数据消融在测什么" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. DCLM 的数据消融在测什么</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-为什么要固定训练-token-数" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. 为什么要固定训练 token 数</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-评价指标" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. 评价指标</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#core-版本注意事项" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>CORE 版本注意事项</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-dclm-baseline-的整体数据路径" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. DCLM-BASELINE 的整体数据路径</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-文本提取器消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. 文本提取器消融</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-去重方法消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. 去重方法消融</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-不同方法定义了不同的重复" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 不同方法定义了不同的“重复”</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-1b-1x-去重实验" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 1B-1x 去重实验</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#63-删除更多不等于更好" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.3 删除更多不等于更好</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#64-数据处理步骤存在交互" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.4 数据处理步骤存在交互</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#65-bff-参数消融" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.5 BFF 参数消融</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#66-shard-也是数据超参数" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.6 shard 也是数据超参数</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-质量过滤器消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. 质量过滤器消融</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#71-pagerank-为什么没有帮助" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.1 PageRank 为什么没有帮助</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#72-复杂的过滤模型不一定更好" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.2 复杂的过滤模型不一定更好</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#73-fasttext-学的是什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.3 fastText 学的是什么</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-fasttext-内部消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. fastText 内部消融</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-正样本来源" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 正样本来源</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-保留比例" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 保留比例</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#83-unigram-与-bigram" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.3 unigram 与 bigram</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-数据混合消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. 数据混合消融</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-去污染实验" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. 去污染实验</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-人类质量判断实验" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. 人类质量判断实验</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-实验稳定性" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. 实验稳定性</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-必须注意的实验局限" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. 必须注意的实验局限</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#131-不是完整的-factorial-design" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.1 不是完整的 factorial design</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#132-处理步骤之间存在依赖" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.2 处理步骤之间存在依赖</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#133-部分实验缺少多随机种子重复" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.3 部分实验缺少多随机种子重复</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#134-某些去重实验存在混杂变量" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.4 某些去重实验存在混杂变量</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#135-现有数据集对比不是严格消融" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.5 现有数据集对比不是严格消融</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#136-反复使用评测指标也可能产生偏好" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.6 反复使用评测指标也可能产生偏好</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-一套可迁移的数据实验框架" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. 一套可迁移的数据实验框架</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-推荐学习顺序" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. 推荐学习顺序</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#16-仓库中的对应位置" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>16. 仓库中的对应位置</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">本页内容</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>概述</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-dclm-的数据消融在测什么" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. DCLM 的数据消融在测什么</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-为什么要固定训练-token-数" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. 为什么要固定训练 token 数</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-评价指标" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. 评价指标</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#core-版本注意事项" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>CORE 版本注意事项</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-dclm-baseline-的整体数据路径" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. DCLM-BASELINE 的整体数据路径</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-文本提取器消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. 文本提取器消融</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-去重方法消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. 去重方法消融</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-不同方法定义了不同的重复" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 不同方法定义了不同的“重复”</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-1b-1x-去重实验" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 1B-1x 去重实验</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#63-删除更多不等于更好" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.3 删除更多不等于更好</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#64-数据处理步骤存在交互" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.4 数据处理步骤存在交互</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#65-bff-参数消融" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.5 BFF 参数消融</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#66-shard-也是数据超参数" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.6 shard 也是数据超参数</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-质量过滤器消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. 质量过滤器消融</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#71-pagerank-为什么没有帮助" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.1 PageRank 为什么没有帮助</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#72-复杂的过滤模型不一定更好" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.2 复杂的过滤模型不一定更好</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#73-fasttext-学的是什么" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.3 fastText 学的是什么</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-fasttext-内部消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. fastText 内部消融</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-正样本来源" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 正样本来源</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-保留比例" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 保留比例</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#83-unigram-与-bigram" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.3 unigram 与 bigram</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-数据混合消融" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. 数据混合消融</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-去污染实验" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. 去污染实验</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-人类质量判断实验" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. 人类质量判断实验</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-实验稳定性" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. 实验稳定性</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-必须注意的实验局限" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. 必须注意的实验局限</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#131-不是完整的-factorial-design" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.1 不是完整的 factorial design</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#132-处理步骤之间存在依赖" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.2 处理步骤之间存在依赖</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#133-部分实验缺少多随机种子重复" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.3 部分实验缺少多随机种子重复</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#134-某些去重实验存在混杂变量" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.4 某些去重实验存在混杂变量</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#135-现有数据集对比不是严格消融" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.5 现有数据集对比不是严格消融</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#136-反复使用评测指标也可能产生偏好" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.6 反复使用评测指标也可能产生偏好</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-一套可迁移的数据实验框架" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. 一套可迁移的数据实验框架</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-推荐学习顺序" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. 推荐学习顺序</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#16-仓库中的对应位置" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>16. 仓库中的对应位置</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="zh-CN" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>DCLM 数据消融实验学习笔记</h1><p class="note-date" data-astro-cid-u72m6wot>写于 <time datetime="2026-11-28" data-astro-cid-u72m6wot>2026-11-28</time></p></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>最重要的结论是：</p>
+<blockquote>
+<p>DCLM 不直接根据“网页看起来是否优质”评价数据处理方法，而是固定训练成本，用不同方案处理数据并分别从头训练模型，最后根据模型能力判断哪种数据更有效。</p>
+</blockquote>
+<p>换句话说，DCLM 把数据处理流程也当成需要用实验选择的超参数。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="1-dclm-的数据消融在测什么">1. DCLM 的数据消融在测什么</h2><a class="sl-anchor-link" href="#1-dclm-的数据消融在测什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. DCLM 的数据消融在测什么”</span></a></div>
+<p>假设要比较“不去重”和“BFF 去重”：</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">同一个 76B token 候选池</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">        </span></span><span style="--0:#d6deeb;--1:#403f53">│</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">        </span></span><span style="--0:#d6deeb;--1:#403f53">├── 不去重 ─── 剩余 76B ─── 随机取约 28B ─── 训练模型 A</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">        </span></span><span style="--0:#d6deeb;--1:#403f53">│</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">        </span></span><span style="--0:#d6deeb;--1:#403f53">└── BFF 去重 ── 剩余 56B ─── 随机取约 28B ─── 训练模型 B</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">固定：tokenizer、模型架构、训练 token 数、优化器、训练配方和评测方法</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">比较：模型 A 与模型 B 的 CORE、EXTENDED、MMLU</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="同一个 76B token 候选池        │        ├── 不去重 ─── 剩余 76B ─── 随机取约 28B ─── 训练模型 A        │        └── BFF 去重 ── 剩余 56B ─── 随机取约 28B ─── 训练模型 B固定：tokenizer、模型架构、训练 token 数、优化器、训练配方和评测方法比较：模型 A 与模型 B 的 CORE、EXTENDED、MMLU"><div></div></button></div></figure></div>
+<p>对应结果为：</p>
+<table>
+<thead>
+<tr>
+<th>数据处理</th>
+<th>处理后的候选数据量 {align=“right”}</th>
+<th>实际训练量 {align=“right”}</th>
+<th>CORE {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不去重</td>
+<td>76B {align=“right”}</td>
+<td>约 28B {align=“right”}</td>
+<td>24.7 {align=“right”}</td>
+</tr>
+<tr>
+<td>BFF</td>
+<td>56B {align=“right”}</td>
+<td>约 28B {align=“right”}</td>
+<td>26.8 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>因此，这个实验支持的结论是：</p>
+<blockquote>
+<p>在相同候选池、相同模型和相同训练计算量下，从 BFF 去重后的数据中采样约 28B token，比从未去重数据中采样约 28B token 更有效。</p>
+</blockquote>
+<p>它不能直接证明：</p>
+<ul>
+<li>删除 26% 的数据天然会提升 2.1 CORE；</li>
+<li>BFF 在任何语料和模型上都更好；</li>
+<li>过滤越严格、最终数据越少越好。</li>
+</ul>
+<p>消融结论始终带有条件：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">特定候选池</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">+ 特定前置和后置处理</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">+ 特定模型规模</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">+ 特定训练预算</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">+ 特定评测任务</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="特定候选池+ 特定前置和后置处理+ 特定模型规模+ 特定训练预算+ 特定评测任务"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="2-为什么要固定训练-token-数">2. 为什么要固定训练 token 数</h2><a class="sl-anchor-link" href="#2-为什么要固定训练-token-数"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. 为什么要固定训练 token 数”</span></a></div>
+<p>如果一个模型训练 76B token，另一个模型训练 56B token，那么最终差异可能同时来自：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">数据内容变化 + 训练计算量变化</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="数据内容变化 + 训练计算量变化"><div></div></button></div></figure></div>
+<p>这样就无法判断到底是不是数据处理方法带来的提升。</p>
+<p>DCLM 的主要实验规模如下：</p>
+<table>
+<thead>
+<tr>
+<th>规模</th>
+<th>实际参数量 {align=“right”}</th>
+<th>训练 token 数 {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400M-1x</td>
+<td>约 400M {align=“right”}</td>
+<td>约 8B {align=“right”}</td>
+</tr>
+<tr>
+<td>1B-1x</td>
+<td>1.4B {align=“right”}</td>
+<td>28.8B {align=“right”}</td>
+</tr>
+<tr>
+<td>3B-1x</td>
+<td>约 3B {align=“right”}</td>
+<td>约 60B {align=“right”}</td>
+</tr>
+<tr>
+<td>7B-1x</td>
+<td>6.9B {align=“right”}</td>
+<td>138B {align=“right”}</td>
+</tr>
+<tr>
+<td>7B-2x</td>
+<td>6.9B {align=“right”}</td>
+<td>276B {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">1x</code> 大致表示：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">训练 token 数 = 模型参数量 × 20</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="训练 token 数 = 模型参数量 × 20"><div></div></button></div></figure></div>
+<p>因此，DCLM 真正要回答的是：</p>
+<blockquote>
+<p>当一次训练只能消费固定数量的 token 时，哪一种数据处理方法能让这些 token 更有价值？</p>
+</blockquote>
+<div class="sl-heading-wrapper level-h2"><h2 id="3-评价指标">3. 评价指标</h2><a class="sl-anchor-link" href="#3-评价指标"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. 评价指标”</span></a></div>
+<p>DCLM 主要使用以下指标：</p>
+<ul>
+<li><code dir="auto">CORE</code>：22 个低方差任务的综合结果，适合在较小模型上比较数据方案。</li>
+<li><code dir="auto">EXTENDED</code>：完整 53 个任务的综合结果。</li>
+<li><code dir="auto">MMLU</code>：知识和推理类多选题成绩。</li>
+</ul>
+<p>CORE 和 EXTENDED 使用 centered accuracy。可以简化理解为：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">随机猜测水平 → 0</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">完全正确     → 100</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="随机猜测水平 → 0完全正确     → 100"><div></div></button></div></figure></div>
+<p>所以论文中的 CORE <code dir="auto">30.2</code> 并不是普通的 <code dir="auto">30.2%</code> 准确率。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="core-版本注意事项">CORE 版本注意事项</h3><a class="sl-anchor-link" href="#core-版本注意事项"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “CORE 版本注意事项”</span></a></div>
+<p>论文里的表格使用旧版 CORE/EXTENDED。仓库在 2025 年修正了若干任务的随机基准值，现在推荐使用 <code dir="auto">Core_v2</code>。新旧数值不能直接比较，但相对排名通常接近。具体说明见仓库根目录 <code dir="auto">README.md</code>。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="4-dclm-baseline-的整体数据路径">4. DCLM-BASELINE 的整体数据路径</h2><a class="sl-anchor-link" href="#4-dclm-baseline-的整体数据路径"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4. DCLM-BASELINE 的整体数据路径”</span></a></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Common Crawl</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ Resiliparse 从 HTML 提取正文</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ RefinedWeb 启发式过滤</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ BFF 模糊去重</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ fastText 质量打分并保留最高 10%</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ Tokenize + Shuffle</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 使用固定 OpenLM 配方训练</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ CORE / EXTENDED / MMLU 评测</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Common Crawl→ Resiliparse 从 HTML 提取正文→ RefinedWeb 启发式过滤→ BFF 模糊去重→ fastText 质量打分并保留最高 10%→ Tokenize + Shuffle→ 使用固定 OpenLM 配方训练→ CORE / EXTENDED / MMLU 评测"><div></div></button></div></figure></div>
+<p>按 Figure 4 中相对于原始文档数的估计：</p>
+<ul>
+<li>URL 过滤删除约 <code dir="auto">0.8%</code>；</li>
+<li>英文过滤删除约 <code dir="auto">50.8%</code>；</li>
+<li>其他启发式规则删除约 <code dir="auto">9.0%</code>；</li>
+<li>长度过滤删除约 <code dir="auto">7.9%</code>；</li>
+<li>重复特征过滤删除约 <code dir="auto">9.6%</code>；</li>
+<li>word-removal-ratio 删除约 <code dir="auto">2.0%</code>；</li>
+<li>启发式过滤后剩约 <code dir="auto">19.9%</code>；</li>
+<li>BFF 后剩约 <code dir="auto">13.7%</code>；</li>
+<li>fastText 后最终剩约 <code dir="auto">1.4%</code>。</li>
+</ul>
+<p>这些百分比是相对于原始文档数量计算的，不是每一步相对于上一步的删除比例。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="5-文本提取器消融">5. 文本提取器消融</h2><a class="sl-anchor-link" href="#5-文本提取器消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5. 文本提取器消融”</span></a></div>
+<p>原始网页是 HTML，而不是可以直接训练的正文：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="html"><code><div class="ec-line"><div class="code"><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;</span><span style="--0:#CAECE6">nav</span><span style="--0:#7FDBCA">&gt;</span></span><span style="--0:#D6DEEB;--1:#403F53">首页 产品 登录</span><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;/</span><span style="--0:#CAECE6">nav</span><span style="--0:#7FDBCA">&gt;</span></span></div></div><div class="ec-line"><div class="code"><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;</span><span style="--0:#CAECE6">article</span><span style="--0:#7FDBCA">&gt;</span></span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;</span><span style="--0:#CAECE6">h1</span><span style="--0:#7FDBCA">&gt;</span></span><span style="--0:#D6DEEB;--1:#403F53">什么是布隆过滤器</span><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;/</span><span style="--0:#CAECE6">h1</span><span style="--0:#7FDBCA">&gt;</span></span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;</span><span style="--0:#CAECE6">p</span><span style="--0:#7FDBCA">&gt;</span></span><span style="--0:#D6DEEB;--1:#403F53">布隆过滤器是一种概率数据结构……</span><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;/</span><span style="--0:#CAECE6">p</span><span style="--0:#7FDBCA">&gt;</span></span></div></div><div class="ec-line"><div class="code"><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;/</span><span style="--0:#CAECE6">article</span><span style="--0:#7FDBCA">&gt;</span></span></div></div><div class="ec-line"><div class="code"><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;</span><span style="--0:#CAECE6">footer</span><span style="--0:#7FDBCA">&gt;</span></span><span style="--0:#D6DEEB;--1:#403F53">隐私政策 版权所有</span><span style="--1:#8844AE"><span style="--0:#7FDBCA">&lt;/</span><span style="--0:#CAECE6">footer</span><span style="--0:#7FDBCA">&gt;</span></span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="<nav>首页 产品 登录</nav><article>  <h1>什么是布隆过滤器</h1>  <p>布隆过滤器是一种概率数据结构……</p></article><footer>隐私政策 版权所有</footer>"><div></div></button></div></figure></div>
+<p>理想的正文提取结果是：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">什么是布隆过滤器</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">布隆过滤器是一种概率数据结构……</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="什么是布隆过滤器布隆过滤器是一种概率数据结构……"><div></div></button></div></figure></div>
+<p>较差的结果可能混入大量导航、广告、版权声明和 Cookie 提示。</p>
+<p>DCLM 固定后续 RefinedWeb 过滤，只改变文本提取方法：</p>
+<table>
+<thead>
+<tr>
+<th>提取器</th>
+<th>CORE {align=“right”}</th>
+<th>EXTENDED {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Common Crawl WET</td>
+<td>20.7 {align=“right”}</td>
+<td>12.2 {align=“right”}</td>
+</tr>
+<tr>
+<td>Resiliparse</td>
+<td>24.1 {align=“right”}</td>
+<td>13.4 {align=“right”}</td>
+</tr>
+<tr>
+<td>Trafilatura</td>
+<td>24.5 {align=“right”}</td>
+<td>12.5 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>这个实验说明文本提取并不是普通的格式转换。提取器会改变：</p>
+<ul>
+<li>正文与模板内容的比例；</li>
+<li>段落边界；</li>
+<li>页面长度；</li>
+<li>导航栏、版权信息等重复模板的数量；</li>
+<li>后续过滤和去重算法看到的输入。</li>
+</ul>
+<p>Trafilatura 的 CORE 略高，但 Resiliparse 的下游表现接近，而且处理速度大约快 8 倍，因此最终选择了 Resiliparse。</p>
+<p>这个实验并非完美的逐页面单变量实验：Common Crawl 的 WET 与从 WARC 重新提取得到的页面集合可能不完全一致。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="6-去重方法消融">6. 去重方法消融</h2><a class="sl-anchor-link" href="#6-去重方法消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6. 去重方法消融”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="61-不同方法定义了不同的重复">6.1 不同方法定义了不同的“重复”</h3><a class="sl-anchor-link" href="#61-不同方法定义了不同的重复"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.1 不同方法定义了不同的“重复””</span></a></div>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>主要识别对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exact Dedup</td>
+<td>完全相同的文档</td>
+</tr>
+<tr>
+<td>MinHash</td>
+<td>Jaccard 意义下内容相似的文档</td>
+</tr>
+<tr>
+<td>Suffix Array</td>
+<td>跨文档重复的长字符串</td>
+</tr>
+<tr>
+<td>BFF</td>
+<td>在先前语料中出现过的大量 n-gram</td>
+</tr>
+<tr>
+<td>SemDedup</td>
+<td>embedding 空间中语义相近的文档</td>
+</tr>
+</tbody>
+</table>
+<p>所以“重复”不是唯一、绝对的标签。例如两个页面可能只有模板相同，也可能表达同一知识但语言完全不同。不同方法会做出不同判断。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="62-1b-1x-去重实验">6.2 1B-1x 去重实验</h3><a class="sl-anchor-link" href="#62-1b-1x-去重实验"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.2 1B-1x 去重实验”</span></a></div>
+<p>实验从经过相同 RefinedWeb 启发式过滤的 76B-token 候选池开始。每种去重方案处理完以后，再统一采样约 28B token 训练模型。</p>
+<table>
+<thead>
+<tr>
+<th>Exact {align=“right”}</th>
+<th>MinHash {align=“right”}</th>
+<th>Suffix Array {align=“right”}</th>
+<th>BFF {align=“right”}</th>
+<th>删除率 {align=“right”}</th>
+<th>CORE {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>0% {align=“right”}</td>
+<td>24.7 {align=“right”}</td>
+</tr>
+<tr>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>13% {align=“right”}</td>
+<td>26.0 {align=“right”}</td>
+</tr>
+<tr>
+<td>否 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>18% {align=“right”}</td>
+<td>25.6 {align=“right”}</td>
+</tr>
+<tr>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>33% {align=“right”}</td>
+<td>26.6 {align=“right”}</td>
+</tr>
+<tr>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>26% {align=“right”}</td>
+<td>26.8 {align=“right”}</td>
+</tr>
+<tr>
+<td>是 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>24% {align=“right”}</td>
+<td>25.0 {align=“right”}</td>
+</tr>
+<tr>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>36% {align=“right”}</td>
+<td>26.2 {align=“right”}</td>
+</tr>
+<tr>
+<td>否 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>37% {align=“right”}</td>
+<td>26.3 {align=“right”}</td>
+</tr>
+<tr>
+<td>是 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>是 {align=“right”}</td>
+<td>否 {align=“right”}</td>
+<td>41% {align=“right”}</td>
+<td>26.8 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="63-删除更多不等于更好">6.3 删除更多不等于更好</h3><a class="sl-anchor-link" href="#63-删除更多不等于更好"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.3 删除更多不等于更好”</span></a></div>
+<p>三段式去重删除了 41%，BFF 只删除 26%，CORE 却相同。</p>
+<p>去重的正确目标不是最大化删除率，而是：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">减少低价值重复</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">+ 保留正常语言结构和有价值的表达变体</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">+ 在固定训练预算内提高信息多样性</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="减少低价值重复+ 保留正常语言结构和有价值的表达变体+ 在固定训练预算内提高信息多样性"><div></div></button></div></figure></div>
+<p>如果不去重，版权信息、导航模板、转载文章等内容可能重复占用训练 token。去重后，相同的 28B-token 训练预算能够覆盖更多文章、知识和表达。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="64-数据处理步骤存在交互">6.4 数据处理步骤存在交互</h3><a class="sl-anchor-link" href="#64-数据处理步骤存在交互"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.4 数据处理步骤存在交互”</span></a></div>
+<p>Exact 单独达到 <code dir="auto">26.0</code>，MinHash 单独达到 <code dir="auto">25.6</code>，但 Exact+MinHash 只有 <code dir="auto">25.0</code>。</p>
+<p>可能原因包括：</p>
+<ul>
+<li>两种方法删除的内容高度重合；</li>
+<li>后执行的方法开始删除正常的表达变体；</li>
+<li>处理后文档分布发生变化；</li>
+<li>随机采样与模型训练存在方差。</li>
+</ul>
+<p>所以不能假设：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">有效方法 A + 有效方法 B = 更有效的 A+B</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="有效方法 A + 有效方法 B = 更有效的 A+B"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="65-bff-参数消融">6.5 BFF 参数消融</h3><a class="sl-anchor-link" href="#65-bff-参数消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.5 BFF 参数消融”</span></a></div>
+<p>BFF 还比较了：</p>
+<ul>
+<li><code dir="auto">min_ngram_size</code>：5、13、20；</li>
+<li><code dir="auto">max_ngram_size</code>：13、25、50；</li>
+<li>threshold：0.75、0.8、0.9、0.99；</li>
+<li>Bloom false-positive rate：0.1、0.01、0.001；</li>
+<li>shard 数量：1、10、32，以及最终的 100 分片。</li>
+</ul>
+<p>一个重要结果是：</p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>MMLU {align=“right”}</th>
+<th>CORE {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BFF min=5、max=13、32 shards</td>
+<td>26.3 {align=“right”}</td>
+<td>40.6 {align=“right”}</td>
+</tr>
+<tr>
+<td>BFF min=13、max=13、32 shards</td>
+<td>28.7 {align=“right”}</td>
+<td>40.5 {align=“right”}</td>
+</tr>
+<tr>
+<td>MinHash + Suffix Array</td>
+<td>29.1 {align=“right”}</td>
+<td>40.8 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>如果只看 CORE，<code dir="auto">min_ngram_size=5</code> 看起来没有问题，但它的 MMLU 明显下降。过短的 n-gram 容易把正常重复表达也当成冗余，例如短列表、配方和固定表达，从而破坏正常语言结构。</p>
+<p>最终的大规模配置倾向于：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">min_ngram_size = 13</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">max_ngram_size = 13</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">threshold = 0.8</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">false_positive_rate = 0.01</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="min_ngram_size = 13max_ngram_size = 13threshold = 0.8false_positive_rate = 0.01"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="66-shard-也是数据超参数">6.6 shard 也是数据超参数</h3><a class="sl-anchor-link" href="#66-shard-也是数据超参数"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.6 shard 也是数据超参数”</span></a></div>
+<p>DCLM 的每个 BFF shard 独立维护 Bloom filter：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">shard 1 → Bloom filter 1</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">shard 2 → Bloom filter 2</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">shard 3 → Bloom filter 3</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="shard 1 → Bloom filter 1shard 2 → Bloom filter 2shard 3 → Bloom filter 3"><div></div></button></div></figure></div>
+<p>重复页面如果被分到不同 shard，就不会互相发现。因此：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">shard 越少</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 去重更完整</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 单分片资源压力更大</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 最终 token yield 较低</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">shard 越多</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 更容易并行</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 跨 shard 重复会被保留</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ 最终 token yield 较高</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="shard 越少→ 去重更完整→ 单分片资源压力更大→ 最终 token yield 较低shard 越多→ 更容易并行→ 跨 shard 重复会被保留→ 最终 token yield 较高"><div></div></button></div></figure></div>
+<p>最终约 70TB 的去重输入使用 100 个 shard，每个约 700GB。</p>
+<p>对最终 DCLM-BASELINE 再做一次全局 MinHash，仍然能够标记大量相似文档。这说明：</p>
+<ol>
+<li>BFF 和 MinHash 对重复的定义不同；</li>
+<li>分片去重会留下跨分片重复；</li>
+<li>MinHash 认为相似的页面不一定都会伤害训练；</li>
+<li>极端全局去重可能误删有价值的正常变体。</li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="7-质量过滤器消融">7. 质量过滤器消融</h2><a class="sl-anchor-link" href="#7-质量过滤器消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7. 质量过滤器消融”</span></a></div>
+<p>这一组实验要回答：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">一篇网页是否值得占用模型的一部分训练预算？</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="一篇网页是否值得占用模型的一部分训练预算？"><div></div></button></div></figure></div>
+<table>
+<thead>
+<tr>
+<th>过滤方法</th>
+<th>CORE {align=“right”}</th>
+<th>EXTENDED {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RefinedWeb 启发式过滤</td>
+<td>27.5 {align=“right”}</td>
+<td>14.6 {align=“right”}</td>
+</tr>
+<tr>
+<td>PageRank Top 20%</td>
+<td>26.1 {align=“right”}</td>
+<td>12.9 {align=“right”}</td>
+</tr>
+<tr>
+<td>SemDedup</td>
+<td>27.1 {align=“right”}</td>
+<td>13.8 {align=“right”}</td>
+</tr>
+<tr>
+<td>BGE embedding + 线性分类器</td>
+<td>27.2 {align=“right”}</td>
+<td>14.0 {align=“right”}</td>
+</tr>
+<tr>
+<td>AskLLM</td>
+<td>28.6 {align=“right”}</td>
+<td>14.3 {align=“right”}</td>
+</tr>
+<tr>
+<td>Perplexity</td>
+<td>29.0 {align=“right”}</td>
+<td>15.0 {align=“right”}</td>
+</tr>
+<tr>
+<td>Top-k average logits</td>
+<td>29.2 {align=“right”}</td>
+<td>14.7 {align=“right”}</td>
+</tr>
+<tr>
+<td>fastText OH-2.5 + ELI5</td>
+<td>30.2 {align=“right”}</td>
+<td>15.4 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="71-pagerank-为什么没有帮助">7.1 PageRank 为什么没有帮助</h3><a class="sl-anchor-link" href="#71-pagerank-为什么没有帮助"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.1 PageRank 为什么没有帮助”</span></a></div>
+<p>PageRank 更接近衡量“某个网站被多少其他网站链接”，而不是衡量“其中的文本能否提供有效的语言模型训练信号”。</p>
+<p>高 PageRank 页面可能只是门户页、登录页或商业首页；低 PageRank 页面则可能是高质量个人教程或冷门专业文章。因此，链接图中的重要性不等于文本训练价值。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="72-复杂的过滤模型不一定更好">7.2 复杂的过滤模型不一定更好</h3><a class="sl-anchor-link" href="#72-复杂的过滤模型不一定更好"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.2 复杂的过滤模型不一定更好”</span></a></div>
+<p>AskLLM 使用指令模型判断文档是否信息丰富、结构良好、有知识且无有害内容。它比较符合人的直觉，但计算成本高，训练出的最终模型仍然不如 fastText 方案。</p>
+<p>根本原因可能是二者优化的问题不同：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">AskLLM 更接近：人是否认为这是一篇好文章？</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">DCLM 真正需要：它能否改善固定预算下的 next-token prediction 训练？</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="AskLLM 更接近：人是否认为这是一篇好文章？DCLM 真正需要：它能否改善固定预算下的 next-token prediction 训练？"><div></div></button></div></figure></div>
+<p>这两个目标相关，但并不相同。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="73-fasttext-学的是什么">7.3 fastText 学的是什么</h3><a class="sl-anchor-link" href="#73-fasttext-学的是什么"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.3 fastText 学的是什么”</span></a></div>
+<p>fastText 并不是把 OpenHermes 和 ELI5 混入预训练数据。它先训练一个二分类器：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">正样本：约 20 万篇参考高质量数据</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">负样本：约 20 万篇 RefinedWeb 网页</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">文档</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ unigram / bigram 特征</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ fastText</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">→ P(文档像正样本)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="正样本：约 20 万篇参考高质量数据负样本：约 20 万篇 RefinedWeb 网页文档→ unigram / bigram 特征→ fastText→ P(文档像正样本)"><div></div></button></div></figure></div>
+<p>然后给 Common Crawl 页面打分，按分数排序，保留最高的一部分。</p>
+<p>因此它学习的不是客观的“好/坏”，而是：</p>
+<blockquote>
+<p>哪些 Common Crawl 页面在词汇和局部表达模式上更像选定的正样本。</p>
+</blockquote>
+<div class="sl-heading-wrapper level-h2"><h2 id="8-fasttext-内部消融">8. fastText 内部消融</h2><a class="sl-anchor-link" href="#8-fasttext-内部消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8. fastText 内部消融”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="81-正样本来源">8.1 正样本来源</h3><a class="sl-anchor-link" href="#81-正样本来源"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.1 正样本来源”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>正样本</th>
+<th>保留比例 {align=“right”}</th>
+<th>CORE {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OH-2.5 + ELI5</td>
+<td>Top 10% {align=“right”}</td>
+<td>41.0 {align=“right”}</td>
+</tr>
+<tr>
+<td>Wikipedia</td>
+<td>Top 10% {align=“right”}</td>
+<td>35.7 {align=“right”}</td>
+</tr>
+<tr>
+<td>OpenWebText2</td>
+<td>Top 10% {align=“right”}</td>
+<td>34.7 {align=“right”}</td>
+</tr>
+<tr>
+<td>GPT-3 Approx</td>
+<td>Top 10% {align=“right”}</td>
+<td>37.5 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>同样使用 fastText，仅改变正样本来源，最终模型就出现了明显差距。这说明分类器架构可能不是最重要的，怎样定义“正样本”才是核心。</p>
+<p>OH-2.5+ELI5 可能更集中地包含：</p>
+<ul>
+<li>明确的问题与回答；</li>
+<li>因果解释；</li>
+<li>步骤化描述；</li>
+<li>信息密集的自然语言；</li>
+<li>面向读者的完整阐述；</li>
+<li>较广泛的主题。</li>
+</ul>
+<p>这些只是对结果的合理解释，论文没有证明具体是哪一种语言特征直接导致提升。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="82-保留比例">8.2 保留比例</h3><a class="sl-anchor-link" href="#82-保留比例"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.2 保留比例”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>保留比例 {align=“right”}</th>
+<th>CORE {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Top 10% {align=“right”}</td>
+<td>41.0 {align=“right”}</td>
+</tr>
+<tr>
+<td>Top 15% {align=“right”}</td>
+<td>39.8 {align=“right”}</td>
+</tr>
+<tr>
+<td>Top 20% {align=“right”}</td>
+<td>38.7 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">Top 10%</code> 表示把所有页面按 fastText 分数排序后保留最高 10%，不是 <code dir="auto">score &gt; 0.1</code>。</p>
+<p>DCLM-Pool 足够大，所以严格保留 10% 后仍有足够数据支撑训练。但这不能推广为“无限严格地过滤一定更好”。如果数据剩余过少，会带来反复采样、主题单一、长尾知识消失和分类器偏差放大等问题。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="83-unigram-与-bigram">8.3 unigram 与 bigram</h3><a class="sl-anchor-link" href="#83-unigram-与-bigram"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.3 unigram 与 bigram”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>特征空间</th>
+<th>CORE {align=“right”}</th>
+<th>MMLU {align=“right”}</th>
+<th>EXTENDED {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>unigram</td>
+<td>40.0 {align=“right”}</td>
+<td>28.3 {align=“right”}</td>
+<td>22.1 {align=“right”}</td>
+</tr>
+<tr>
+<td>unigram + bigram</td>
+<td>41.0 {align=“right”}</td>
+<td>29.2 {align=“right”}</td>
+<td>21.4 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>Bigram 可以区分 <code dir="auto">machine learning</code>、<code dir="auto">privacy policy</code>、<code dir="auto">click here</code> 等局部模式，而 unigram 只能独立观察每一个词。</p>
+<p>需要注意，这个结果也存在指标冲突：加入 bigram 后 CORE 和 MMLU 上升，但 EXTENDED 略降。因此不能说 bigram 在所有能力上绝对更好；作者主要依据 CORE 和 MMLU 选择它。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="9-数据混合消融">9. 数据混合消融</h2><a class="sl-anchor-link" href="#9-数据混合消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9. 数据混合消融”</span></a></div>
+<p>实验用 Wikipedia、Books、StackExchange、Arxiv 和 GitHub 替换固定训练预算中的 33% Common Crawl token：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">纯 CC：</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">100% CC</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">混合数据：</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">67% CC + 33% RPJ extras</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="纯 CC：100% CC混合数据：67% CC + 33% RPJ extras"><div></div></button></div></figure></div>
+<p>结果如下：</p>
+<table>
+<thead>
+<tr>
+<th>CC 基础数据</th>
+<th>纯 CC CORE {align=“right”}</th>
+<th>混合后 CORE {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C4</td>
+<td>23.7 {align=“right”}</td>
+<td>25.9 {align=“right”}</td>
+</tr>
+<tr>
+<td>RedPajama CC</td>
+<td>24.0 {align=“right”}</td>
+<td>25.7 {align=“right”}</td>
+</tr>
+<tr>
+<td>RefinedWeb</td>
+<td>25.1 {align=“right”}</td>
+<td>26.5 {align=“right”}</td>
+</tr>
+<tr>
+<td>DCLM-BASELINE</td>
+<td>31.1 {align=“right”}</td>
+<td>29.9 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>对于较弱的 CC 数据，传统高质量来源能够提高平均质量；但是 DCLM-BASELINE 已经过严格过滤，被替换掉的 DCLM token 可能比新增 token 的边际价值更高，所以混合后反而下降。</p>
+<p>正确结论是：</p>
+<blockquote>
+<p>在固定训练预算、固定混合比例和这个评测体系下，这些新增数据的边际价值低于它们替换掉的 DCLM-BASELINE token。</p>
+</blockquote>
+<p>不能据此推导出 Wikipedia、Books 或 Arxiv 本身质量差。</p>
+<p>论文还分别用相同 fastText 过滤 Wiki、Books、Arxiv 和 GitHub 后再进行混合，依然没有超过纯 DCLM-BASELINE。这说明仅凭数据来源名称判断质量并不可靠。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="10-去污染实验">10. 去污染实验</h2><a class="sl-anchor-link" href="#10-去污染实验"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10. 去污染实验”</span></a></div>
+<p>DCLM 检测页面是否同时包含：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">评测题的问题文本 + 至少一个答案选项</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="评测题的问题文本 + 至少一个答案选项"><div></div></button></div></figure></div>
+<p>然后删除匹配内容并重新训练 7B-2x 模型：</p>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>MMLU {align=“right”}</th>
+<th>HellaSwag {align=“right”}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原始 DCLM-BASELINE</td>
+<td>51.8 {align=“right”}</td>
+<td>77.9 {align=“right”}</td>
+</tr>
+<tr>
+<td>删除检测到的重合内容</td>
+<td>52.7 {align=“right”}</td>
+<td>78.4 {align=“right”}</td>
+</tr>
+</tbody>
+</table>
+<p>删除后性能没有下降，所以没有证据表明 DCLM 在这两个任务上的主要提升来自测试题泄漏。</p>
+<p>但这个实验不能证明：</p>
+<ul>
+<li>数据完全没有污染；</li>
+<li>去污染一定会提高模型；</li>
+<li>全部 53 个任务都不存在泄漏。</li>
+</ul>
+<p>检测规则存在漏报和误报，结果的小幅上升也可能来自训练随机性或误匹配内容被删除。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="11-人类质量判断实验">11. 人类质量判断实验</h2><a class="sl-anchor-link" href="#11-人类质量判断实验"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11. 人类质量判断实验”</span></a></div>
+<p>DCLM 让 16 名英语 AI 研究者标注约 500 篇文档，每篇由 3 人判断是否适合预训练。</p>
+<p>主要观察是：</p>
+<ul>
+<li>人类标注者之间的一致率约为 71%；</li>
+<li>AskLLM 与人类判断最一致，ROC-AUC 约为 82%；</li>
+<li>一些 fastText 过滤器与人的一致度约为 73%；</li>
+<li>但 fastText 过滤的数据训练出的模型明显更强。</li>
+</ul>
+<p>即：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">更符合人类心中的“好文章”</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">≠</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">更适合固定预算下的语言模型预训练</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="更符合人类心中的“好文章”≠更适合固定预算下的语言模型预训练"><div></div></button></div></figure></div>
+<p>人可能偏爱格式整洁、观点明确、容易阅读且主题熟悉的文档；预训练还需要多样性、长尾表达、丰富语言变体和大量局部预测信号。</p>
+<p>这个实验支持一个很重要的认识：</p>
+<blockquote>
+<p>数据质量不是文档自身的绝对属性，而是相对于模型、目标函数、训练预算和评测目标定义的效用。</p>
+</blockquote>
+<div class="sl-heading-wrapper level-h2"><h2 id="12-实验稳定性">12. 实验稳定性</h2><a class="sl-anchor-link" href="#12-实验稳定性"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12. 实验稳定性”</span></a></div>
+<p>DCLM 为验证数据结论的可迁移性，还做了以下检查：</p>
+<ul>
+<li>总共训练过 270 多种数据分布；</li>
+<li>400M、1B、3B 相对于 7B 结果的相关系数约为 <code dir="auto">0.838 / 0.956 / 0.982</code>；</li>
+<li>改变 learning rate 和 weight decay 后，主要数据集的相对排名大致稳定；</li>
+<li>OpenLM Transformer、Gemma-like 和 Mamba 上的数据排名高度相关；</li>
+<li>更好的数据与更好的训练超参数可以叠加。</li>
+</ul>
+<p>因此，小模型可以作为相对便宜的“数据实验仪器”，用于筛选值得扩大规模验证的数据方案。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="13-必须注意的实验局限">13. 必须注意的实验局限</h2><a class="sl-anchor-link" href="#13-必须注意的实验局限"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13. 必须注意的实验局限”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="131-不是完整的-factorial-design">13.1 不是完整的 factorial design</h3><a class="sl-anchor-link" href="#131-不是完整的-factorial-design"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.1 不是完整的 factorial design”</span></a></div>
+<p>论文主要逐维修改参数，没有穷举所有“提取器 × 去重 × 过滤器 × 阈值”组合，所以无法完整刻画所有处理步骤之间的交互。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="132-处理步骤之间存在依赖">13.2 处理步骤之间存在依赖</h3><a class="sl-anchor-link" href="#132-处理步骤之间存在依赖"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.2 处理步骤之间存在依赖”</span></a></div>
+<p>一个过滤规则在某个文本提取器之后有效，不代表换一个提取器仍然有效。提取、启发式过滤、去重和质量评分会互相改变输入分布。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="133-部分实验缺少多随机种子重复">13.3 部分实验缺少多随机种子重复</h3><a class="sl-anchor-link" href="#133-部分实验缺少多随机种子重复"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.3 部分实验缺少多随机种子重复”</span></a></div>
+<p>小幅分数差异可能来自数据采样和模型训练随机性。论文没有为每个大规模实验提供充分的重复实验与误差条。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="134-某些去重实验存在混杂变量">13.4 某些去重实验存在混杂变量</h3><a class="sl-anchor-link" href="#134-某些去重实验存在混杂变量"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.4 某些去重实验存在混杂变量”</span></a></div>
+<p>部分 7B BFF 实验同时改变 n-gram 参数和 shard 数，无法把性能差异完全归因于其中某一个参数。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="135-现有数据集对比不是严格消融">13.5 现有数据集对比不是严格消融</h3><a class="sl-anchor-link" href="#135-现有数据集对比不是严格消融"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.5 现有数据集对比不是严格消融”</span></a></div>
+<p>C4、Dolma、RedPajama 和 RefinedWeb 同时改变文本提取、过滤、去重和混合策略。这些实验属于系统级比较，而不是严格的单变量消融。</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="136-反复使用评测指标也可能产生偏好">13.6 反复使用评测指标也可能产生偏好</h3><a class="sl-anchor-link" href="#136-反复使用评测指标也可能产生偏好"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.6 反复使用评测指标也可能产生偏好”</span></a></div>
+<p>如果不断依据 CORE/MMLU 选择数据方案，就可能间接针对这些评测任务优化。CORE 包含多任务可以降低风险，但不能完全消除这种可能。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="14-一套可迁移的数据实验框架">14. 一套可迁移的数据实验框架</h2><a class="sl-anchor-link" href="#14-一套可迁移的数据实验框架"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “14. 一套可迁移的数据实验框架”</span></a></div>
+<p>可以把一个数据处理方案的价值形式化为：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">U(F) = Evaluate(</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">           </span></span><span style="--0:#d6deeb;--1:#403f53">Train(</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">               </span></span><span style="--0:#d6deeb;--1:#403f53">固定模型,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">               </span></span><span style="--0:#d6deeb;--1:#403f53">Sample(F(候选池), 固定 token 数)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">           </span></span><span style="--0:#d6deeb;--1:#403f53">)</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">       </span></span><span style="--0:#d6deeb;--1:#403f53">)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="U(F) = Evaluate(           Train(               固定模型,               Sample(F(候选池), 固定 token 数)           )       )"><div></div></button></div></figure></div>
+<p>其中 <code dir="auto">F</code> 是完整的数据处理函数。</p>
+<p>数据处理通常同时改变三个维度：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">质量：单个 token 是否提供有效信号</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">多样性：固定预算内覆盖多少知识和表达</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">产量：处理后还剩多少可用 token</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="质量：单个 token 是否提供有效信号多样性：固定预算内覆盖多少知识和表达产量：处理后还剩多少可用 token"><div></div></button></div></figure></div>
+<p>真正好的方案需要平衡三者：</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">过滤过严     → 平均质量可能高，但多样性和产量不足</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">全局极端去重 → 重复较少，但可能删除正常表达变体</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">几乎不过滤   → 产量大，但大量训练预算被低价值内容占用</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">大量混合来源 → 覆盖面广，但可能挤掉边际价值更高的 token</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="过滤过严     → 平均质量可能高，但多样性和产量不足全局极端去重 → 重复较少，但可能删除正常表达变体几乎不过滤   → 产量大，但大量训练预算被低价值内容占用大量混合来源 → 覆盖面广，但可能挤掉边际价值更高的 token"><div></div></button></div></figure></div>
+<p>DCLM-BASELINE 本质上是在固定训练计算量下，寻找质量、多样性和数据产量之间的工程平衡。</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="15-推荐学习顺序">15. 推荐学习顺序</h2><a class="sl-anchor-link" href="#15-推荐学习顺序"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15. 推荐学习顺序”</span></a></div>
+<ol>
+<li>先读论文 Table 17，理解最接近标准控制变量实验的去重对比。</li>
+<li>再读 Table 4，比较不同质量信号为什么产生不同结果。</li>
+<li>阅读 Table 5 和 Table 14，理解 fastText 正样本、过滤比例和特征空间。</li>
+<li>阅读 Table 6，理解固定 token 预算下的数据混合。</li>
+<li>阅读 Appendix N，理解人类质量判断与训练效用的差异。</li>
+<li>最后进入仓库 <code dir="auto">exp_data/evals/</code>，根据文件名还原数据版本、模型、学习率、seed、训练 token 数和评测结果。</li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="16-仓库中的对应位置">16. 仓库中的对应位置</h2><a class="sl-anchor-link" href="#16-仓库中的对应位置"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “16. 仓库中的对应位置”</span></a></div>
+<ul>
+<li>真实 baseline 配置：<code dir="auto">baselines/baselines_configs/dclm_baseline_refinedweb.yaml</code></li>
+<li>fastText 配置示例：<code dir="auto">baselines/baselines_configs/fasttext_filter.yaml</code></li>
+<li>BFF 模糊去重实现：<code dir="auto">dedup/bff/</code></li>
+<li>历史 tokenized 数据记录：<code dir="auto">exp_data/datasets/tokenized/</code></li>
+<li>历史模型记录：<code dir="auto">exp_data/models/</code></li>
+<li>历史评测结果：<code dir="auto">exp_data/evals/</code></li>
+<li>DCLM 论文：<a href="https://arxiv.org/abs/2406.11794">https://arxiv.org/abs/2406.11794</a></li>
+</ul>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/zh/data-infra/llm-data-processing/dclm/dclm-pipeline/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>上一页<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>DCLM 数据处理流程讲解</span></span></a><a href="/zh/data-infra/llm-data-processing/dclm/dclm-exp-data/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>下一页<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>DCLM exp_data：Dataset、Model 与 Eval 的引用关系</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

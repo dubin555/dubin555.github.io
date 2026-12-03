@@ -1,0 +1,557 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Distillation Ablation: DeepSeek-R1 vs QwQ-32B as Teacher | Tech Notes</title><link rel="canonical" href="https://dubin555.github.io/en/agent-infra/post-training/distillation-ablation/"/><link rel="alternate" hreflang="zh-CN" href="https://dubin555.github.io/zh/agent-infra/post-training/distillation-ablation/"/><link rel="alternate" hreflang="en" href="https://dubin555.github.io/en/agent-infra/post-training/distillation-ablation/"/><link rel="alternate" hreflang="x-default" href="https://dubin555.github.io/zh/agent-infra/post-training/distillation-ablation/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.1"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Distillation Ablation: DeepSeek-R1 vs QwQ-32B as Teacher"/><meta property="og:type" content="article"/><meta property="og:url" content="https://dubin555.github.io/en/agent-infra/post-training/distillation-ablation/"/><meta property="og:locale" content="en"/><meta property="og:description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><meta property="og:site_name" content="Tech Notes"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.fQyEdnf0.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/en" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Tech Notes</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CIcUPm-U.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/post-training/distillation-ablation/" data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/post-training/distillation-ablation/" selected data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0p70bc1" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Big Data &amp; Data Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM Data Processing</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/pretraining-data-cleaning-overview/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Panorama of LLM Pretraining Data Cleaning</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/fineweb-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FineWeb: A Deep Dive into a Web Pretraining Data Cleaning Pipeline</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/laion-5b/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LAION-5B Paper Notes: Data Construction, Cleaning, and Code Walkthrough</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/datatrove-source-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataTrove Source Code Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/vitra-egocentric-video/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VITRA: A Code Walkthrough from Egocentric Video to Embodied Training Data</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/omnibehavior/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OmniBehavior Reading Notes: User Behavior Simulation Evaluation and Building a Lance Dataset</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DCLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Walkthrough of the DCLM Data Processing Pipeline</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Study Notes on DCLM Data Ablation Experiments</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-exp-data/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM exp_data: How Dataset, Model, and Eval References Link Together</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DataFlow</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflow-rayorch/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow, DataFlow-MM and RayOrch: Principles and Design</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflow-mm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow-MM: Design Patterns in a Multimodal Data Framework</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflex/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlex: Data Selection and Data Mixing</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Kubernetes</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/kubernetes/kueue-queueing-preemption-webhook/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kueue: What It Does, Queuing, Preemption, and How the Webhook Works</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/kubernetes/skypilot-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SkyPilot Source Code Deep Dive: The Full Path from User Request to Cloud Execution</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Storage</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/lance-iceberg-lakehouse/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>From BI to AI: A Dual-Format Lakehouse with Lance × Iceberg</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/iceberg-from-hive/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Understanding Iceberg Through the Limitations of the Hive Table Format</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/curvine-cache/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Curvine: Caching Internals, Read/Write Paths, and Application Integration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/blob-stream/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Blob Stream: Architecture, Read/Write Internals, and a Comparison with Kafka</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Metadata</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/databricks-semantic-layer/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building the Semantic Layer on Databricks — Analysis and Extensions</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Apache Ossie</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/apache-ossie/apache-ossie/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look at Apache Ossie</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/apache-ossie/ossie-ontology-spec/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie Ontology Specification (Chinese Translation)</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Compute Engines</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/daft-architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Tour of Daft&#39;s Architecture: From Python DataFrame to Swordfish</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/smallpond-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>smallpond source code notes: DataFrame, Ray and DuckDB</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/structured-streaming-platform-2018/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Real-Time Job Platform Built on Structured Streaming (2018 Old Blog)</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Observability &amp; ML Platform</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/observability-ml-platform/uber-michelangelo-prediction-logging/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Uber Michelangelo: Prediction Logging and Model Monitoring</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/observability-ml-platform/aliyun-aiops-challenge-2025/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Walkthrough of the Full-Score Solution for the 2025 Alibaba Cloud AIOps Challenge</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Opinions</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/opinions/ai-native-data-value/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>AI Native Enterprises and the Reckoning for Big Data&#39;s Value</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Sandbox</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="12"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/sandbox/langgraph-code-agent-security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Security of the LangGraph Code Agent</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Evaluation</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="13"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/paper-measuring-agents-in-production/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: Measuring Agents in Production</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/paper-mt-bench-chatbot-arena/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: MT-Bench and Chatbot Arena (LLM-as-a-Judge)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/ultrarag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>UltraRAG: A Look at a RAG Evaluation Framework</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Synthetic Data</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="14"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/dataarc-syndata-toolkit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataArc-SynData-Toolkit: A Toolkit for Synthetic Data and Distillation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-datachef/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: DataChef, Generating Data Recipes Automatically with RL</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-astra/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: ASTRA, Automated Synthesis of Agent Trajectories and RL Environments</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SynthVision: Reproducing and Experimenting with Synthetic Medical VQA Data</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-autoforge/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: AutoForge, Automated Environment Synthesis for Agentic RL</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Post-training</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="15"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/ppo-grpo-dpo/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Deriving PPO, GRPO, and DPO</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/grpo-faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GRPO FAQ Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/verl-grpo-pitfalls/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pitfalls I Hit While Training GRPO with veRL</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/distillation-ablation/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Distillation Ablation: DeepSeek-R1 vs QwQ-32B as Teacher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/agent-lightning/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Notes on the Agent Lightning Project</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pi + Slime + ShopSimulator: Agent RL Training Experiment Report</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/rl-tic-tac-toe/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting Started with Reinforcement Learning: Tic-Tac-Toe</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="16"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="17"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openmanus-source-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus Source Code Walkthrough (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openmanus-source-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus Source Code Walkthrough (Part 2)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/trae-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Exploring the Agent Era and a Breakdown of Trae Agent</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/langgraph-agent-tracing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Agent Trajectory Recording and Distributed Tracing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/hf-agent-course-unit1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hugging Face Agent Course Unit 1 Walkthrough</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/imo-solver-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>An Agent Framework for Solving IMO Problems</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/anthropic-long-running-harness/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Anthropic&#39;s Harness Design for Long-Running Agents</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/mcp-zero/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>MCP-Zero: An Approach to Calling Large Numbers of MCP Tools</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/clickhouse-mcp-server/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building a ClickHouse MCP Server from Scratch</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/agentic-data-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agentic Data Protocol (ADP) Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/long-context-multi-turn/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Solutions for Overly Long Context in Multi-Turn Conversations</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/prompt-engineering-outdated/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Is Prompt Engineering Outdated?</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/vanna-text2sql/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Vanna: A Look Inside a Veteran Text2SQL Implementation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openai-data-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look at OpenAI&#39;s Internal Data Agent</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>RAG</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="18"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/lightrag-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LightRAG Source Code Deep Dive</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/faiss/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAISS Vector Search Study Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/deepsearcher/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look Inside DeepSearcher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/rag-long-doc-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG Long-Form Breakdown (Part 2)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/rag-long-doc-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG Long-Form Breakdown (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/youtu-graphrag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Youtu-GraphRAG Source Code Notes and Questions</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Model Basics</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="19"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/micrograd/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>micrograd Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/nanogpt-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoGPT Explained (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/nanovlm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoVLM Study Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/diffusion-minimal-unet/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting Started with Diffusion: Starting from the Simplest UNet</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/onetrans/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OneTrans Study Notes</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Inference &amp; Deployment</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="20"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/inference/vllm-inference-flow/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Quick Look at the vLLM Source Code (Part 1): The Inference Flow</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/inference/voxemw-voice-avatar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VoxEMW: Architecture and Data Flow of a Real-Time Voice Digital Human</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/en/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>About</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/post-training/distillation-ablation/" data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/post-training/distillation-ablation/" selected data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-background" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. Background</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#11-research-question" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>1.1 Research Question</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#12-data-source" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>1.2 Data Source</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#13-experiment-setup" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>1.3 Experiment Setup</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-round-1-unfiltered-data-v1" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. Round 1: Unfiltered Data (v1)</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#21-training-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>2.1 Training Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#22-eval-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>2.2 Eval Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#23-issues-found" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>2.3 Issues Found</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-root-cause-analysis-data-truncation" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Root Cause Analysis: Data Truncation</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-method" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 Method</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-truncation-stats" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 Truncation Stats</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-why-truncation-hurts" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 Why Truncation Hurts</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-round-2-filtered-data-v2" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. Round 2: Filtered Data (v2)</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-filtering-strategy" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 Filtering Strategy</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-filtering-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 Filtering Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#43-training-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.3 Training Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#44-eval-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.4 Eval Results</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-analysis-and-conclusions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Analysis and Conclusions</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#51-effect-of-filtering" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.1 Effect of Filtering</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#52-key-conclusions" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.2 Key Conclusions</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#53-attributing-the-qwq-vs-r1-gap" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.3 Attributing the QwQ vs R1 Gap</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#54-takeaways" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.4 Takeaways</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-experiment-records" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. Experiment Records</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-data-assets" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 Data Assets</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-azure-ml-jobs" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 Azure ML Jobs</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#63-wandb" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.3 WandB</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#64-code-files" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.4 Code Files</span></a></li></ul></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-background" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. Background</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#11-research-question" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>1.1 Research Question</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#12-data-source" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>1.2 Data Source</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#13-experiment-setup" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>1.3 Experiment Setup</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-round-1-unfiltered-data-v1" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. Round 1: Unfiltered Data (v1)</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#21-training-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>2.1 Training Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#22-eval-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>2.2 Eval Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#23-issues-found" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>2.3 Issues Found</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-root-cause-analysis-data-truncation" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Root Cause Analysis: Data Truncation</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-method" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 Method</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-truncation-stats" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 Truncation Stats</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-why-truncation-hurts" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 Why Truncation Hurts</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-round-2-filtered-data-v2" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. Round 2: Filtered Data (v2)</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-filtering-strategy" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 Filtering Strategy</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-filtering-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 Filtering Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#43-training-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.3 Training Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#44-eval-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.4 Eval Results</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-analysis-and-conclusions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Analysis and Conclusions</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#51-effect-of-filtering" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.1 Effect of Filtering</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#52-key-conclusions" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.2 Key Conclusions</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#53-attributing-the-qwq-vs-r1-gap" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.3 Attributing the QwQ vs R1 Gap</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#54-takeaways" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.4 Takeaways</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-experiment-records" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. Experiment Records</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-data-assets" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 Data Assets</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-azure-ml-jobs" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 Azure ML Jobs</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#63-wandb" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.3 WandB</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#64-code-files" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.4 Code Files</span></a></li></ul></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Distillation Ablation: DeepSeek-R1 vs QwQ-32B as Teacher</h1><p class="note-date" data-astro-cid-u72m6wot>Written on <time datetime="2026-03-02" data-astro-cid-u72m6wot>2026-03-02</time></p></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><div class="sl-heading-wrapper level-h2"><h2 id="1-background">1. Background</h2><a class="sl-anchor-link" href="#1-background"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. Background”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="11-research-question">1.1 Research Question</h3><a class="sl-anchor-link" href="#11-research-question"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1.1 Research Question”</span></a></div>
+<p>When doing SFT distillation of Qwen3-8B with different teacher models (DeepSeek-R1 vs QwQ-32B), which teacher works better?</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="12-data-source">1.2 Data Source</h3><a class="sl-anchor-link" href="#12-data-source"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1.2 Data Source”</span></a></div>
+<p>The NVIDIA OpenMathReasoning dataset (CoT split), which contains reasoning traces from different teachers solving the same math problems.</p>
+<ul>
+<li>Dataset: <a href="https://huggingface.co/datasets/nvidia/OpenMathReasoning">nvidia/OpenMathReasoning</a></li>
+<li>Downloaded the first 10 shards (~220K rows) and took the intersection of problems solved by both teachers</li>
+<li>Kept 1 solution per teacher per problem, ending up with <strong>6081 problems</strong></li>
+<li>Data format: <code dir="auto">{question, answer}</code>, where answer is the full reasoning + the <code dir="auto">\boxed{}</code> answer</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="13-experiment-setup">1.3 Experiment Setup</h3><a class="sl-anchor-link" href="#13-experiment-setup"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1.3 Experiment Setup”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base model</td>
+<td>Qwen3-8B</td>
+</tr>
+<tr>
+<td>Training</td>
+<td>verl SFT, 8x H200, 3 epochs</td>
+</tr>
+<tr>
+<td>batch_size</td>
+<td>96 (micro_batch=2, gradient_accum=6)</td>
+</tr>
+<tr>
+<td>max_length</td>
+<td>8192 tokens</td>
+</tr>
+<tr>
+<td>truncation</td>
+<td>right</td>
+</tr>
+<tr>
+<td>Eval</td>
+<td>MATH test set, 500 samples, greedy decoding, max_new_tokens=4096</td>
+</tr>
+<tr>
+<td>Scoring</td>
+<td><code dir="auto">math_reward.compute_score</code> (<code dir="auto">\boxed{}</code> extraction + mathematical equivalence check)</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="2-round-1-unfiltered-data-v1">2. Round 1: Unfiltered Data (v1)</h2><a class="sl-anchor-link" href="#2-round-1-unfiltered-data-v1"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. Round 1: Unfiltered Data (v1)”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="21-training-results">2.1 Training Results</h3><a class="sl-anchor-link" href="#21-training-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2.1 Training Results”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Teacher</th>
+<th>Samples</th>
+<th>train/loss</th>
+<th>val/loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td>6081</td>
+<td>0.3283</td>
+<td>0.3253</td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td>6081</td>
+<td>0.4588</td>
+<td>0.4414</td>
+</tr>
+</tbody>
+</table>
+<p>QwQ’s loss is significantly higher than R1’s (+40%), which suggests QwQ’s reasoning traces are harder for Qwen3-8B to learn.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="22-eval-results">2.2 Eval Results</h3><a class="sl-anchor-link" href="#22-eval-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2.2 Eval Results”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Teacher</th>
+<th>MATH Accuracy</th>
+<th>Mean Response Length</th>
+<th>Median Response Length</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td><strong>93.8%</strong> (469/500)</td>
+<td>4,260 chars</td>
+<td>3,648 chars</td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td><strong>78.4%</strong> (392/500)</td>
+<td>8,820 chars</td>
+<td>10,305 chars</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="23-issues-found">2.3 Issues Found</h3><a class="sl-anchor-link" href="#23-issues-found"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2.3 Issues Found”</span></a></div>
+<p>The QwQ-distilled model performs far worse than R1 (-15.4pp), and shows two anomalies:</p>
+<ol>
+<li><strong>Extremely long responses</strong>: 8,820 chars on average, with 53.6% of responses over 10,000 chars</li>
+<li><code dir="auto">**\boxed{}**</code><strong>repetition degeneration</strong>: 1% of samples show pathological repetition like <code dir="auto">\boxed{X}\boxed{X}\boxed{X}...</code></li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="3-root-cause-analysis-data-truncation">3. Root Cause Analysis: Data Truncation</h2><a class="sl-anchor-link" href="#3-root-cause-analysis-data-truncation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. Root Cause Analysis: Data Truncation”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="31-method">3.1 Method</h3><a class="sl-anchor-link" href="#31-method"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.1 Method”</span></a></div>
+<p>I reproduced the exact tokenization flow of the verl SFT Dataset (<code dir="auto">verl/utils/dataset/sft_dataset.py:136-164</code>):</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="python"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># 1. Build the prompt with apply_chat_template</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">prompt_str </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> tokenizer.</span><span style="--0:#B2CCD6;--1:#096E72">apply_chat_template</span><span style="--0:#D6DEEB;--1:#403F53">(</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#D9F5DD;--1:#111111">[</span><span style="--0:#82AAFF;--1:#3B61B0">{</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">role</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#82AAFF;--1:#3B61B0">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">user</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#82AAFF;--1:#3B61B0">, </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">content</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#82AAFF;--1:#3B61B0">: question}</span><span style="--0:#D9F5DD;--1:#111111">],</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#D7DBE0;--1:#403F53">add_generation_prompt</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#FF6A83;--1:#A24848">True</span><span style="--0:#D9F5DD;--1:#111111">,</span><span style="--0:#82AAFF;--1:#3B61B0"> </span><span style="--0:#D7DBE0;--1:#403F53">tokenize</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#FF6A83;--1:#A24848">False</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># 2. Append eos_token to the response</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">response_str </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> answer </span><span style="--0:#C792EA;--1:#8844AE">+</span><span style="--0:#D6DEEB;--1:#403F53"> tokenizer.eos_token</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># 3. Tokenize separately (add_special_tokens=False)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">prompt_ids </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#B2CCD6;--1:#096E72">tokenizer</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#82AAFF;--1:#3B61B0">prompt_str</span><span style="--0:#D9F5DD;--1:#111111">,</span><span style="--0:#82AAFF;--1:#3B61B0"> </span><span style="--0:#D7DBE0;--1:#403F53">add_special_tokens</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#FF6A83;--1:#A24848">False</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#D9F5DD;--1:#111111">[</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">input_ids</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D9F5DD;--1:#111111">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">response_ids </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#B2CCD6;--1:#096E72">tokenizer</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#82AAFF;--1:#3B61B0">response_str</span><span style="--0:#D9F5DD;--1:#111111">,</span><span style="--0:#82AAFF;--1:#3B61B0"> </span><span style="--0:#D7DBE0;--1:#403F53">add_special_tokens</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#FF6A83;--1:#A24848">False</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#D9F5DD;--1:#111111">[</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">input_ids</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D9F5DD;--1:#111111">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># 4. Total length = prompt + response</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">total_length </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">len</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#82AAFF;--1:#3B61B0">prompt_ids</span><span style="--0:#D6DEEB;--1:#403F53">) </span><span style="--0:#C792EA;--1:#8844AE">+</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">len</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#82AAFF;--1:#3B61B0">response_ids</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="# 1. Build the prompt with apply_chat_templateprompt_str = tokenizer.apply_chat_template(    [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: question}],    add_generation_prompt=True, tokenize=False)# 2. Append eos_token to the responseresponse_str = answer + tokenizer.eos_token# 3. Tokenize separately (add_special_tokens=False)prompt_ids = tokenizer(prompt_str, add_special_tokens=False)[&quot;input_ids&quot;]response_ids = tokenizer(response_str, add_special_tokens=False)[&quot;input_ids&quot;]# 4. Total length = prompt + responsetotal_length = len(prompt_ids) + len(response_ids)"><div></div></button></div></figure></div>
+<p>Training uses <code dir="auto">max_length=8192, truncation=right</code>, so samples longer than 8192 tokens get truncated from the right.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="32-truncation-stats">3.2 Truncation Stats</h3><a class="sl-anchor-link" href="#32-truncation-stats"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.2 Truncation Stats”</span></a></div>
+<p>Tokenized lengths of the 6081 samples, computed with the Qwen3-8B tokenizer:</p>
+<table>
+<thead>
+<tr>
+<th>Teacher</th>
+<th>Over 8192 tokens</th>
+<th>Ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td>2,781</td>
+<td><strong>45.7%</strong></td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td>4,548</td>
+<td><strong>74.8%</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="33-why-truncation-hurts">3.3 Why Truncation Hurts</h3><a class="sl-anchor-link" href="#33-why-truncation-hurts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.3 Why Truncation Hurts”</span></a></div>
+<p>Right truncation cuts off the <code dir="auto">\boxed{}</code> answer at the end of a sample, so the model learns from these samples that:</p>
+<ul>
+<li>“Reasoning can go on forever”</li>
+<li>“There’s no need to output a final answer”</li>
+<li>“It’s fine to stop anywhere”</li>
+</ul>
+<p>QwQ is hit harder (74.8% vs 45.7%) because its reasoning traces are more verbose to begin with.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="4-round-2-filtered-data-v2">4. Round 2: Filtered Data (v2)</h2><a class="sl-anchor-link" href="#4-round-2-filtered-data-v2"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4. Round 2: Filtered Data (v2)”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="41-filtering-strategy">4.1 Filtering Strategy</h3><a class="sl-anchor-link" href="#41-filtering-strategy"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.1 Filtering Strategy”</span></a></div>
+<p>Intersection filtering: <strong>keep only problems where both the R1 and QwQ tokenized lengths are &lt;= 8192</strong>.</p>
+<p>This ensures:</p>
+<ol>
+<li>Every training sample has a complete <code dir="auto">\boxed{}</code> answer</li>
+<li>Both teachers use exactly the same set of problems (fair comparison)</li>
+</ol>
+<div class="sl-heading-wrapper level-h3"><h3 id="42-filtering-results">4.2 Filtering Results</h3><a class="sl-anchor-link" href="#42-filtering-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.2 Filtering Results”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Count</th>
+<th>Ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Neither too long (kept)</td>
+<td><strong>1,363</strong></td>
+<td>22.4%</td>
+</tr>
+<tr>
+<td>Only QwQ too long</td>
+<td>1,937</td>
+<td>31.9%</td>
+</tr>
+<tr>
+<td>Only R1 too long</td>
+<td>170</td>
+<td>2.8%</td>
+</tr>
+<tr>
+<td>Both too long</td>
+<td>2,611</td>
+<td>42.9%</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>6,081</strong></td>
+<td>100%</td>
+</tr>
+</tbody>
+</table>
+<p>In the end 1,363 problems were kept (22.4% of the original data).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="43-training-results">4.3 Training Results</h3><a class="sl-anchor-link" href="#43-training-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.3 Training Results”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Teacher</th>
+<th>Data</th>
+<th>Samples</th>
+<th>train/loss</th>
+<th>val/loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td>v1 (unfiltered)</td>
+<td>6081</td>
+<td>0.3283</td>
+<td>0.3253</td>
+</tr>
+<tr>
+<td>R1</td>
+<td>v2 (filtered)</td>
+<td>1363</td>
+<td><strong>0.2992</strong></td>
+<td><strong>0.3098</strong></td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td>v1 (unfiltered)</td>
+<td>6081</td>
+<td>0.4588</td>
+<td>0.4414</td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td>v2 (filtered)</td>
+<td>1363</td>
+<td><strong>0.4321</strong></td>
+<td><strong>0.4163</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Loss went down for both teachers, which shows the training signal is cleaner once truncation noise is removed.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="44-eval-results">4.4 Eval Results</h3><a class="sl-anchor-link" href="#44-eval-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.4 Eval Results”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Teacher</th>
+<th>Data</th>
+<th>MATH Accuracy</th>
+<th>Mean Length</th>
+<th>Median Length</th>
+<th><code dir="auto">\boxed</code> degeneration</th>
+<th>&gt;10k chars</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td>v1</td>
+<td>93.8% (469/500)</td>
+<td>4,260</td>
+<td>3,648</td>
+<td>0%</td>
+<td>4.2%</td>
+</tr>
+<tr>
+<td>R1</td>
+<td>v2</td>
+<td><strong>95.0%</strong> (475/500)</td>
+<td>4,128</td>
+<td>3,684</td>
+<td>0%</td>
+<td>1.8%</td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td>v1</td>
+<td>78.4% (392/500)</td>
+<td>8,820</td>
+<td>10,305</td>
+<td>1.0%</td>
+<td>53.6%</td>
+</tr>
+<tr>
+<td>QwQ</td>
+<td>v2</td>
+<td><strong>89.2%</strong> (446/500)</td>
+<td>6,611</td>
+<td>5,464</td>
+<td><strong>0%</strong></td>
+<td>23.2%</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="5-analysis-and-conclusions">5. Analysis and Conclusions</h2><a class="sl-anchor-link" href="#5-analysis-and-conclusions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5. Analysis and Conclusions”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="51-effect-of-filtering">5.1 Effect of Filtering</h3><a class="sl-anchor-link" href="#51-effect-of-filtering"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.1 Effect of Filtering”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>R1 change</th>
+<th>QwQ change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MATH Accuracy</td>
+<td>+1.2pp (93.8→95.0%)</td>
+<td><strong>+10.8pp</strong> (78.4→89.2%)</td>
+</tr>
+<tr>
+<td>Mean response length</td>
+<td>-3% (4260→4128)</td>
+<td><strong>-25%</strong> (8820→6611)</td>
+</tr>
+<tr>
+<td>Median response length</td>
+<td>+1% (3648→3684)</td>
+<td><strong>-47%</strong> (10305→5464)</td>
+</tr>
+<tr>
+<td><code dir="auto">\boxed</code> degeneration</td>
+<td>0%→0%</td>
+<td><strong>1.0%→0%</strong></td>
+</tr>
+<tr>
+<td>Overlong responses (&gt;10k)</td>
+<td>4.2%→1.8%</td>
+<td><strong>53.6%→23.2%</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="52-key-conclusions">5.2 Key Conclusions</h3><a class="sl-anchor-link" href="#52-key-conclusions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.2 Key Conclusions”</span></a></div>
+<ol>
+<li><strong>Data quality &gt; data quantity</strong>: with only 22% of the data (1363 vs 6081), both teachers reach higher accuracy</li>
+<li><strong>Truncation is the main cause of QwQ’s degradation</strong>: QwQ goes from 78.4% → 89.2% (+10.8pp), confirming that truncation broke the model’s ability to learn “when to stop”</li>
+<li><strong>R1 is naturally better suited for distillation</strong>: even after filtering, R1 (95.0%) still beats QwQ (89.2%), with more concise responses (4k vs 6.6k chars)</li>
+<li><strong>QwQ’s style is inherently more verbose</strong>: after filtering, QwQ responses are still 1.6x as long as R1’s on average; this comes from the teacher’s style, not truncation</li>
+</ol>
+<div class="sl-heading-wrapper level-h3"><h3 id="53-attributing-the-qwq-vs-r1-gap">5.3 Attributing the QwQ vs R1 Gap</h3><a class="sl-anchor-link" href="#53-attributing-the-qwq-vs-r1-gap"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.3 Attributing the QwQ vs R1 Gap”</span></a></div>
+<p>In v1, QwQ trails R1 by <strong>15.4pp</strong>; after filtering the gap shrinks to <strong>5.8pp</strong>:</p>
+<ul>
+<li><strong>10.8pp (70%)</strong> is attributable to truncation noise (removed by filtering)</li>
+<li><strong>5.8pp (30%)</strong> is attributable to QwQ’s more verbose, harder-to-learn reasoning style</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="54-takeaways">5.4 Takeaways</h3><a class="sl-anchor-link" href="#54-takeaways"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.4 Takeaways”</span></a></div>
+<ul>
+<li>For SFT distillation, <strong>you must check the tokenized length distribution</strong> and make sure the vast majority of samples aren’t truncated</li>
+<li>If truncation can’t be avoided, use <code dir="auto">truncation=error</code> to skip overlong samples instead of truncating silently</li>
+<li>Longer reasoning traces aren’t necessarily better: concise, structured reasoning (R1 style) is easier for smaller models to learn</li>
+<li>When picking a teacher, look not only at its capability but also at whether its output length fits the student’s context window</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="6-experiment-records">6. Experiment Records</h2><a class="sl-anchor-link" href="#6-experiment-records"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6. Experiment Records”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="61-data-assets">6.1 Data Assets</h3><a class="sl-anchor-link" href="#61-data-assets"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.1 Data Assets”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Version</th>
+<th>Samples</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">openmathreas-r1-parquet</code></td>
+<td>1</td>
+<td>6081</td>
+<td>R1 teacher, unfiltered</td>
+</tr>
+<tr>
+<td><code dir="auto">openmathreas-r1-parquet</code></td>
+<td>2</td>
+<td>1363</td>
+<td>R1 teacher, filtered</td>
+</tr>
+<tr>
+<td><code dir="auto">openmathreas-qwq-parquet</code></td>
+<td>1</td>
+<td>6081</td>
+<td>QwQ teacher, unfiltered</td>
+</tr>
+<tr>
+<td><code dir="auto">openmathreas-qwq-parquet</code></td>
+<td>2</td>
+<td>1363</td>
+<td>QwQ teacher, filtered</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="62-azure-ml-jobs">6.2 Azure ML Jobs</h3><a class="sl-anchor-link" href="#62-azure-ml-jobs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.2 Azure ML Jobs”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Teacher</th>
+<th>Job Name</th>
+<th>Compute</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SFT v1</td>
+<td>R1</td>
+<td><code dir="auto">teal_giraffe_y48mfyv9dd</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>SFT v1</td>
+<td>QwQ</td>
+<td><code dir="auto">sincere_cat_b19d40dnf2</code></td>
+<td>h200-backup</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>SFT v2</td>
+<td>R1</td>
+<td><code dir="auto">maroon_dream_2y1h7ctnsp</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>SFT v2</td>
+<td>QwQ</td>
+<td><code dir="auto">stoic_tangelo_566r7zrwv6</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>Eval v1</td>
+<td>R1</td>
+<td><code dir="auto">quirky_rose_5kp8v9g5rr</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>Eval v1</td>
+<td>QwQ</td>
+<td><code dir="auto">good_board_kfm3cx5vt2</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>Eval v2</td>
+<td>R1</td>
+<td><code dir="auto">serene_lion_nzvwvbj73v</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+<tr>
+<td>Eval v2</td>
+<td>QwQ</td>
+<td><code dir="auto">polite_school_0hckhtb27m</code></td>
+<td>h200-primary</td>
+<td>Completed</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="63-wandb">6.3 WandB</h3><a class="sl-anchor-link" href="#63-wandb"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.3 WandB”</span></a></div>
+<ul>
+<li>Project: <code dir="auto">distill_ablation_sft</code></li>
+<li>User: <code dir="auto">dubin555-hrbeu</code></li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="64-code-files">6.4 Code Files</h3><a class="sl-anchor-link" href="#64-code-files"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.4 Code Files”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/upload_openmathreas_data.py</code></td>
+<td>Download + upload v1 data</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/filter_and_upload.py</code></td>
+<td>Filter + upload v2 data</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/run_sft.sh</code></td>
+<td>SFT training script</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/sft_r1_job.yml</code></td>
+<td>R1 SFT job config</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/sft_qwq_job.yml</code></td>
+<td>QwQ SFT job config</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/eval_math.py</code></td>
+<td>MATH eval script</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/eval_r1_job.yml</code></td>
+<td>R1 Eval job config</td>
+</tr>
+<tr>
+<td><code dir="auto">azure_scripts/distill_ablation/eval_qwq_job.yml</code></td>
+<td>QwQ Eval job config</td>
+</tr>
+</tbody>
+</table>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/en/agent-infra/post-training/verl-grpo-pitfalls/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Pitfalls I Hit While Training GRPO with veRL</span></span></a><a href="/en/agent-infra/post-training/agent-lightning/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Notes on the Agent Lightning Project</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

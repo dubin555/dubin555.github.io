@@ -1,0 +1,1113 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Pi + Slime + ShopSimulator: Agent RL Training Experiment Report | Tech Notes</title><link rel="canonical" href="https://dubin555.github.io/en/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="alternate" hreflang="zh-CN" href="https://dubin555.github.io/zh/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="alternate" hreflang="en" href="https://dubin555.github.io/en/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="alternate" hreflang="x-default" href="https://dubin555.github.io/zh/agent-infra/post-training/pi-slime-shopsimulator/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.1"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Pi + Slime + ShopSimulator: Agent RL Training Experiment Report"/><meta property="og:type" content="article"/><meta property="og:url" content="https://dubin555.github.io/en/agent-infra/post-training/pi-slime-shopsimulator/"/><meta property="og:locale" content="en"/><meta property="og:description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><meta property="og:site_name" content="Tech Notes"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.fQyEdnf0.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/en" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Tech Notes</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CIcUPm-U.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/post-training/pi-slime-shopsimulator/" selected data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0p70bc1" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Big Data &amp; Data Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM Data Processing</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/pretraining-data-cleaning-overview/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Panorama of LLM Pretraining Data Cleaning</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/fineweb-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FineWeb: A Deep Dive into a Web Pretraining Data Cleaning Pipeline</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/laion-5b/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LAION-5B Paper Notes: Data Construction, Cleaning, and Code Walkthrough</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/datatrove-source-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataTrove Source Code Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/vitra-egocentric-video/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VITRA: A Code Walkthrough from Egocentric Video to Embodied Training Data</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/omnibehavior/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OmniBehavior Reading Notes: User Behavior Simulation Evaluation and Building a Lance Dataset</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DCLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Walkthrough of the DCLM Data Processing Pipeline</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Study Notes on DCLM Data Ablation Experiments</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-exp-data/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM exp_data: How Dataset, Model, and Eval References Link Together</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DataFlow</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflow-rayorch/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow, DataFlow-MM and RayOrch: Principles and Design</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflow-mm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow-MM: Design Patterns in a Multimodal Data Framework</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflex/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlex: Data Selection and Data Mixing</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Kubernetes</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/kubernetes/kueue-queueing-preemption-webhook/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kueue: What It Does, Queuing, Preemption, and How the Webhook Works</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/kubernetes/skypilot-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SkyPilot Source Code Deep Dive: The Full Path from User Request to Cloud Execution</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Storage</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/lance-iceberg-lakehouse/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>From BI to AI: A Dual-Format Lakehouse with Lance × Iceberg</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/iceberg-from-hive/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Understanding Iceberg Through the Limitations of the Hive Table Format</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/curvine-cache/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Curvine: Caching Internals, Read/Write Paths, and Application Integration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/blob-stream/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Blob Stream: Architecture, Read/Write Internals, and a Comparison with Kafka</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Metadata</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/databricks-semantic-layer/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building the Semantic Layer on Databricks — Analysis and Extensions</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Apache Ossie</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/apache-ossie/apache-ossie/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look at Apache Ossie</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/apache-ossie/ossie-ontology-spec/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie Ontology Specification (Chinese Translation)</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Compute Engines</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/daft-architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Tour of Daft&#39;s Architecture: From Python DataFrame to Swordfish</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/smallpond-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>smallpond source code notes: DataFrame, Ray and DuckDB</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/structured-streaming-platform-2018/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Real-Time Job Platform Built on Structured Streaming (2018 Old Blog)</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Observability &amp; ML Platform</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/observability-ml-platform/uber-michelangelo-prediction-logging/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Uber Michelangelo: Prediction Logging and Model Monitoring</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/observability-ml-platform/aliyun-aiops-challenge-2025/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Walkthrough of the Full-Score Solution for the 2025 Alibaba Cloud AIOps Challenge</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Opinions</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/opinions/ai-native-data-value/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>AI Native Enterprises and the Reckoning for Big Data&#39;s Value</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Sandbox</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="12"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/sandbox/langgraph-code-agent-security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Security of the LangGraph Code Agent</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Evaluation</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="13"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/paper-measuring-agents-in-production/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: Measuring Agents in Production</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/paper-mt-bench-chatbot-arena/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: MT-Bench and Chatbot Arena (LLM-as-a-Judge)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/ultrarag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>UltraRAG: A Look at a RAG Evaluation Framework</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Synthetic Data</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="14"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/dataarc-syndata-toolkit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataArc-SynData-Toolkit: A Toolkit for Synthetic Data and Distillation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-datachef/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: DataChef, Generating Data Recipes Automatically with RL</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-astra/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: ASTRA, Automated Synthesis of Agent Trajectories and RL Environments</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SynthVision: Reproducing and Experimenting with Synthetic Medical VQA Data</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-autoforge/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: AutoForge, Automated Environment Synthesis for Agentic RL</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Post-training</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="15"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/ppo-grpo-dpo/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Deriving PPO, GRPO, and DPO</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/grpo-faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GRPO FAQ Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/verl-grpo-pitfalls/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pitfalls I Hit While Training GRPO with veRL</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/distillation-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Distillation Ablation: DeepSeek-R1 vs QwQ-32B as Teacher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/agent-lightning/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Notes on the Agent Lightning Project</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/pi-slime-shopsimulator/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pi + Slime + ShopSimulator: Agent RL Training Experiment Report</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/rl-tic-tac-toe/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting Started with Reinforcement Learning: Tic-Tac-Toe</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="16"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="17"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openmanus-source-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus Source Code Walkthrough (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openmanus-source-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus Source Code Walkthrough (Part 2)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/trae-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Exploring the Agent Era and a Breakdown of Trae Agent</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/langgraph-agent-tracing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Agent Trajectory Recording and Distributed Tracing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/hf-agent-course-unit1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hugging Face Agent Course Unit 1 Walkthrough</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/imo-solver-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>An Agent Framework for Solving IMO Problems</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/anthropic-long-running-harness/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Anthropic&#39;s Harness Design for Long-Running Agents</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/mcp-zero/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>MCP-Zero: An Approach to Calling Large Numbers of MCP Tools</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/clickhouse-mcp-server/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building a ClickHouse MCP Server from Scratch</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/agentic-data-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agentic Data Protocol (ADP) Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/long-context-multi-turn/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Solutions for Overly Long Context in Multi-Turn Conversations</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/prompt-engineering-outdated/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Is Prompt Engineering Outdated?</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/vanna-text2sql/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Vanna: A Look Inside a Veteran Text2SQL Implementation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openai-data-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look at OpenAI&#39;s Internal Data Agent</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>RAG</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="18"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/lightrag-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LightRAG Source Code Deep Dive</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/faiss/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAISS Vector Search Study Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/deepsearcher/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look Inside DeepSearcher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/rag-long-doc-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG Long-Form Breakdown (Part 2)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/rag-long-doc-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG Long-Form Breakdown (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/youtu-graphrag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Youtu-GraphRAG Source Code Notes and Questions</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Model Basics</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="19"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/micrograd/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>micrograd Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/nanogpt-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoGPT Explained (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/nanovlm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoVLM Study Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/diffusion-minimal-unet/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting Started with Diffusion: Starting from the Simplest UNet</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/onetrans/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OneTrans Study Notes</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Inference &amp; Deployment</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="20"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/inference/vllm-inference-flow/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Quick Look at the vLLM Source Code (Part 1): The Inference Flow</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/inference/voxemw-voice-avatar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VoxEMW: Architecture and Data Flow of a Real-Time Voice Digital Human</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/en/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>About</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/post-training/pi-slime-shopsimulator/" selected data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-project-goal-and-final-conclusion" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. Project Goal and Final Conclusion</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-the-four-components-of-the-system" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. The Four Components of the System</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-where-pi-sits-in-the-code" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Where Pi Sits in the Code</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-when-generatepy-is-called" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 When generate.py Is Called</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-what-pi_harnesspy-does" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 What pi_harness.py Does</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-does-each-task-start-one-pi-and-one-sglang" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 Does Each Task Start One Pi and One SGLang?</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-two-end-to-end-call-chains" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. Two End-to-End Call Chains</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-teacher-data-and-sft" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 Teacher Data and SFT</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-online-grpo" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 Online GRPO</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-teacher-model-keep-code-defaults-and-this-experiment-separate" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Teacher Model: Keep Code Defaults and This Experiment Separate</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-how-trajectories-are-collected" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. How Trajectories Are Collected</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-teacher-trajectories" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 Teacher Trajectories</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-online-grpo-trajectories" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 Online GRPO Trajectories</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-rolling-context-trimming" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. Rolling Context Trimming</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-how-teacher-trajectories-become-sft-samples" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. How Teacher Trajectories Become SFT Samples</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-why-you-cant-just-put-the-whole-trimmed-trajectory-into-one-sample" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 Why You Can’t Just Put the Whole Trimmed Trajectory into One Sample</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-causal-attention-and-loss-mask" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 Causal Attention and Loss Mask</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-teacher-data-and-sft-in-this-run" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. Teacher Data and SFT in This Run</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#91-data-isolation" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.1 Data Isolation</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#92-teacher-collection-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.2 Teacher Collection Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#93-sft-data" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.3 SFT Data</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#94-sft-for-the-three-sizes" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.4 SFT for the Three Sizes</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-grpo-post-training" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. GRPO Post-Training</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-who-actually-scores-the-eval" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. Who Actually Scores the Eval</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#111-how-eval-runs" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.1 How Eval Runs</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#112-who-decides-pass-or-fail" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.2 Who Decides Pass or Fail</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-all-official-eval-metrics" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. All Official Eval Metrics</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#121-how-to-read-this" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.1 How to Read This</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-why-9b-runs-out-of-memory" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. Why 9B Runs Out of Memory</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#131-per-gpu-persistent-state" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.1 Per-GPU Persistent State</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#132-the-actual-sft-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.2 The Actual SFT OOM</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#133-the-actual-grpo-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.3 The Actual GRPO OOM</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-what-each-memory-optimization-changes" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. What Each Memory Optimization Changes</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-reward-hacking-check" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. Reward Hacking Check</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#151-why-the-model-cant-just-fake-the-reward" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.1 Why the Model Can’t Just Fake the Reward</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#152-evidence-for-no-obvious-hacking" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.2 Evidence for “No Obvious Hacking”</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#153-scoring-edge-cases-found" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.3 Scoring Edge Cases Found</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#16-runtime-environment-and-main-artifacts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>16. Runtime Environment and Main Artifacts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#17-recommended-reading-order" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>17. Recommended Reading Order</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#18-limits-of-the-conclusions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>18. Limits of the Conclusions</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-project-goal-and-final-conclusion" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. Project Goal and Final Conclusion</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-the-four-components-of-the-system" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. The Four Components of the System</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-where-pi-sits-in-the-code" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Where Pi Sits in the Code</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#31-when-generatepy-is-called" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.1 When generate.py Is Called</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#32-what-pi_harnesspy-does" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.2 What pi_harness.py Does</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#33-does-each-task-start-one-pi-and-one-sglang" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>3.3 Does Each Task Start One Pi and One SGLang?</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-two-end-to-end-call-chains" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. Two End-to-End Call Chains</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#41-teacher-data-and-sft" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.1 Teacher Data and SFT</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#42-online-grpo" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>4.2 Online GRPO</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-teacher-model-keep-code-defaults-and-this-experiment-separate" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Teacher Model: Keep Code Defaults and This Experiment Separate</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-how-trajectories-are-collected" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. How Trajectories Are Collected</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#61-teacher-trajectories" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.1 Teacher Trajectories</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#62-online-grpo-trajectories" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>6.2 Online GRPO Trajectories</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-rolling-context-trimming" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. Rolling Context Trimming</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-how-teacher-trajectories-become-sft-samples" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. How Teacher Trajectories Become SFT Samples</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#81-why-you-cant-just-put-the-whole-trimmed-trajectory-into-one-sample" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.1 Why You Can’t Just Put the Whole Trimmed Trajectory into One Sample</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#82-causal-attention-and-loss-mask" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>8.2 Causal Attention and Loss Mask</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-teacher-data-and-sft-in-this-run" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. Teacher Data and SFT in This Run</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#91-data-isolation" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.1 Data Isolation</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#92-teacher-collection-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.2 Teacher Collection Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#93-sft-data" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.3 SFT Data</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#94-sft-for-the-three-sizes" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>9.4 SFT for the Three Sizes</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-grpo-post-training" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. GRPO Post-Training</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-who-actually-scores-the-eval" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. Who Actually Scores the Eval</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#111-how-eval-runs" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.1 How Eval Runs</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#112-who-decides-pass-or-fail" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>11.2 Who Decides Pass or Fail</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-all-official-eval-metrics" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. All Official Eval Metrics</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#121-how-to-read-this" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.1 How to Read This</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-why-9b-runs-out-of-memory" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. Why 9B Runs Out of Memory</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#131-per-gpu-persistent-state" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.1 Per-GPU Persistent State</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#132-the-actual-sft-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.2 The Actual SFT OOM</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#133-the-actual-grpo-oom" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>13.3 The Actual GRPO OOM</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-what-each-memory-optimization-changes" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. What Each Memory Optimization Changes</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-reward-hacking-check" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. Reward Hacking Check</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#151-why-the-model-cant-just-fake-the-reward" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.1 Why the Model Can’t Just Fake the Reward</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#152-evidence-for-no-obvious-hacking" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.2 Evidence for “No Obvious Hacking”</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#153-scoring-edge-cases-found" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>15.3 Scoring Edge Cases Found</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#16-runtime-environment-and-main-artifacts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>16. Runtime Environment and Main Artifacts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#17-recommended-reading-order" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>17. Recommended Reading Order</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#18-limits-of-the-conclusions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>18. Limits of the Conclusions</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Pi + Slime + ShopSimulator: Agent RL Training Experiment Report</h1><p class="note-date" data-astro-cid-u72m6wot>Written on <time datetime="2026-09-01" data-astro-cid-u72m6wot>2026-09-01</time></p></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>For installation and run commands, README.md is the source of truth. The experiment numbers in this post come from actual runs on the current machine between 2026-08-31 and 2026-09-01, and are not the same as the earlier historical experiments in the README.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="1-project-goal-and-final-conclusion">1. Project Goal and Final Conclusion</h2><a class="sl-anchor-link" href="#1-project-goal-and-final-conclusion"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. Project Goal and Final Conclusion”</span></a></div>
+<p>The project aims to train a general language model into an Agent that can complete multi-turn shopping tasks in ShopSimulator. The model can’t just produce a single answer; it has to repeatedly run the following loop:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">读取当前对话</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 生成 shop_reset 或 shop_act 工具调用</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ ShopSimulator 执行动作并返回页面、状态和奖励</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 将工具结果加入对话</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 再次请求模型</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 直到购买完成、环境结束或达到 40 个模型 turn</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="读取当前对话  → 生成 shop_reset 或 shop_act 工具调用  → ShopSimulator 执行动作并返回页面、状态和奖励  → 将工具结果加入对话  → 再次请求模型  → 直到购买完成、环境结束或达到 40 个模型 turn"><div></div></button></div></figure></div>
+<p>The route actually taken this time:</p>
+<ol>
+<li>Use Azure GPT-5.6 Luna to drive Pi and try to collect teacher trajectories for 512 tasks.</li>
+<li>Filter out 365 qualifying trajectories and expand them by teacher response turn into 2,974 SFT samples.</li>
+<li>Run 1 epoch of SFT on each of Qwen3.5-2B, 4B, and 9B.</li>
+<li>Run 1 epoch of GRPO for each of the three SFT models on 500 separate tasks.</li>
+<li>Evaluate Base, SFT, GRPO, and the Luna teacher on the same 200 tasks that don’t overlap with the training sets.</li>
+</ol>
+<p>The core result: for all three sizes, GRPO improves both the correct-product rate and the strict success rate over the corresponding SFT model. 9B GRPO is the strongest student model with a strict success rate of 39.0%, versus 44.5% for the Luna teacher. This is a single <code dir="auto">k=1</code> measurement on one test set, not an average over multiple seeds.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="2-the-four-components-of-the-system">2. The Four Components of the System</h2><a class="sl-anchor-link" href="#2-the-four-components-of-the-system"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. The Four Components of the System”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Responsible for</th>
+<th>Not responsible for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen or Luna model</td>
+<td>Generating the next assistant response or tool call from the current context</td>
+<td>Doesn’t execute tools, doesn’t maintain the shopping environment</td>
+</tr>
+<tr>
+<td>Pi</td>
+<td>Maintaining the multi-turn conversation, requesting the model, parsing and executing tools, feeding tool results into the next turn</td>
+<td>Doesn’t update model parameters, doesn’t compute GRPO advantage</td>
+</tr>
+<tr>
+<td>Slime</td>
+<td>Launching SGLang, organizing rollouts, storing online training info, computing SFT/GRPO loss, updating the model</td>
+<td>Doesn’t proxy Luna requests during teacher collection</td>
+</tr>
+<tr>
+<td>ShopSimulator</td>
+<td>Executing reset, search, click, and buy actions, maintaining environment state, and computing reward</td>
+<td>Doesn’t decide the model’s next action</td>
+</tr>
+</tbody>
+</table>
+<p>So Pi is neither the model nor the environment. It’s the Agent runtime between the model and ShopSimulator.</p>
+<p>A concrete interaction looks like this:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_reset()</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回“购买某种商品”的任务</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_act("search[关键词]")</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回搜索结果</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_act("click[商品]")</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回商品页</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">assistant → shop_act("click[buy now]")</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">tool      → 返回 done、reward 和各项评分</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="assistant → shop_reset()tool      → 返回“购买某种商品”的任务assistant → shop_act(&quot;search[关键词]&quot;)tool      → 返回搜索结果assistant → shop_act(&quot;click[商品]&quot;)tool      → 返回商品页assistant → shop_act(&quot;click[buy now]&quot;)tool      → 返回 done、reward 和各项评分"><div></div></button></div></figure></div>
+<p>Without Pi, the project would have to implement message history, tool call parsing, tool execution, error handling, the request loop, stop conditions, and pre-request context trimming on its own. Pi is used to reuse these general Agent capabilities.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="3-where-pi-sits-in-the-code">3. Where Pi Sits in the Code</h2><a class="sl-anchor-link" href="#3-where-pi-sits-in-the-code"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. Where Pi Sits in the Code”</span></a></div>
+<p>You can’t understand the whole Pi path by looking at just one Python file and one TypeScript file. The main code relationships are:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/pi_harness.py</code></td>
+<td>Creates an isolated Pi config for one rollout, starts the Pi subprocess, reads events, and handles exit</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/shop_extension.ts</code></td>
+<td>Registers the shopping tools, calls ShopSimulator, and trims old tool results before each model request</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/collect_sft.py</code></td>
+<td>Entry point for teacher data collection; has Pi call the teacher endpoint directly</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/generate.py</code></td>
+<td>Per-candidate entry point for Slime online RL and local model evaluation</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/slime/agent/adapters/common.py</code></td>
+<td>Forwards Pi’s model requests to SGLang and records each turn’s tokens and old-policy log probabilities</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/slime/agent/trajectory.py</code></td>
+<td>Organizes multiple model turns from the same session into one or more Slime training fragments</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/prepare_sft.py</code></td>
+<td>Converts qualifying teacher trajectories into per-turn SFT samples</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/summarize_eval.py</code></td>
+<td>Merges fragments of the same candidate and produces the final eval file</td>
+</tr>
+<tr>
+<td><code dir="auto">slime/examples/ShopSimulator/common.py</code></td>
+<td>Computes unified metrics from raw environment results</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="31-when-generatepy-is-called">3.1 When <code dir="auto">generate.py</code> Is Called</h3><a class="sl-anchor-link" href="#31-when-generatepy-is-called"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.1 When generate.py Is Called”</span></a></div>
+<p>It’s only used for Slime-managed online RL and local model Eval. The call chain is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Slime rollout</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 为任务创建 candidate</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 调用 examples.ShopSimulator.generate.generate</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ generate() 建 session 并调用 run_pi()</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Slime rollout  → 为任务创建 candidate  → 调用 examples.ShopSimulator.generate.generate  → generate() 建 session 并调用 run_pi()"><div></div></button></div></figure></div>
+<p>Teacher SFT collection doesn’t go through it:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">collect_sft.py → collect_one() → run_pi() → Luna endpoint</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="collect_sft.py → collect_one() → run_pi() → Luna endpoint"><div></div></button></div></figure></div>
+<p>Training on already-prepared SFT data doesn’t go through it either:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">run_sft.sh</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ sft_rollout 读取 turn_examples.jsonl</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 构造 token_ids 和 loss_mask</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Megatron 更新参数</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="run_sft.sh  → sft_rollout 读取 turn_examples.jsonl  → 构造 token_ids 和 loss_mask  → Megatron 更新参数"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="32-what-pi_harnesspy-does">3.2 What <code dir="auto">pi_harness.py</code> Does</h3><a class="sl-anchor-link" href="#32-what-pi_harnesspy-does"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.2 What pi_harness.py Does”</span></a></div>
+<p>Each <code dir="auto">run_pi()</code> call represents one independent Pi run:</p>
+<ol>
+<li>Sets the task ID, rollout session, environment URL, and number of context entries to keep.</li>
+<li>Creates a temporary Pi config directory unique to this rollout.</li>
+<li>Writes the model provider, base URL, model name, and context length for this run.</li>
+<li>Disables the user’s global extensions, skills, prompts, themes, and Pi’s built-in compaction so personal config doesn’t contaminate the experiment.</li>
+<li>Loads only the shopping extension and starts the Pi subprocess.</li>
+<li>Reads Pi’s JSONL events line by line and extracts tool calls, done, reward, and errors.</li>
+<li>Ends Pi when the environment terminates; on timeout, kills the whole Pi process group.</li>
+<li>Reads the actual request context for each turn, then deletes the temporary config directory.</li>
+</ol>
+<p>What’s isolated: the Pi process, the conversation, and the environment session. What’s shared: the teacher endpoint or SGLang service, and the ShopSimulator HTTP service.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="33-does-each-task-start-one-pi-and-one-sglang">3.3 Does Each Task Start One Pi and One SGLang?</h3><a class="sl-anchor-link" href="#33-does-each-task-start-one-pi-and-one-sglang"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3.3 Does Each Task Start One Pi and One SGLang?”</span></a></div>
+<ul>
+<li>Every teacher collection attempt, RL candidate, or Eval candidate starts a new Pi subprocess.</li>
+<li>A local Eval starts only one SGLang engine; all 200 tasks share it. For the 9B Eval, the engine spans two GPUs.</li>
+<li>In online RL, multiple Pi instances share the adapter in their rollout process; the adapter then calls the shared SGLang router.</li>
+<li>All tasks can share a single ShopSimulator HTTP address, but the service internally assigns different environment slots to active rollouts.</li>
+</ul>
+<p>For example, two concurrent tasks both hit <code dir="auto">/api/shop_agent</code>, but their requests carry different <code dir="auto">rollout_session_id</code> and <code dir="auto">env_idx</code>. The server checks the binding between session and environment slot, so page state and task progress don’t leak into another trajectory.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="4-two-end-to-end-call-chains">4. Two End-to-End Call Chains</h2><a class="sl-anchor-link" href="#4-two-end-to-end-call-chains"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4. Two End-to-End Call Chains”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="41-teacher-data-and-sft">4.1 Teacher Data and SFT</h3><a class="sl-anchor-link" href="#41-teacher-data-and-sft"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.1 Teacher Data and SFT”</span></a></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">collect_sft.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 每次尝试启动一个 Pi</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Pi 直接请求 Luna</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ shop_extension.ts 调用 ShopSimulator 的独立环境槽</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 保存完整 Pi event 和每轮真实请求上下文</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 筛选合格轨迹</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ prepare_sft.py 按 assistant turn 生成样本</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Slime 构造 token 和 loss mask</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Megatron 更新 Qwen3.5</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="collect_sft.py  → 每次尝试启动一个 Pi  → Pi 直接请求 Luna  → shop_extension.ts 调用 ShopSimulator 的独立环境槽  → 保存完整 Pi event 和每轮真实请求上下文  → 筛选合格轨迹  → prepare_sft.py 按 assistant turn 生成样本  → Slime 构造 token 和 loss mask  → Megatron 更新 Qwen3.5"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="42-online-grpo">4.2 Online GRPO</h3><a class="sl-anchor-link" href="#42-online-grpo"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4.2 Online GRPO”</span></a></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Slime 为每个任务采样 4 个 candidate</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 对每个 candidate 调用 generate.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 建立唯一 adapter session 并启动 Pi</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Pi 请求共享 adapter</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 请求共享 SGLang</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ ShopSimulator 执行动作并返回 reward</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 逐 turn 记录 token 和旧策略 log probability</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ trajectory 代码形成训练片段</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 同任务 4 个 candidate 计算相对 advantage</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Megatron 更新学生模型</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Slime 为每个任务采样 4 个 candidate  → 对每个 candidate 调用 generate.py  → 建立唯一 adapter session 并启动 Pi  → Pi 请求共享 adapter  → adapter 请求共享 SGLang  → ShopSimulator 执行动作并返回 reward  → adapter 逐 turn 记录 token 和旧策略 log probability  → trajectory 代码形成训练片段  → 同任务 4 个 candidate 计算相对 advantage  → Megatron 更新学生模型"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="5-teacher-model-keep-code-defaults-and-this-experiment-separate">5. Teacher Model: Keep Code Defaults and This Experiment Separate</h2><a class="sl-anchor-link" href="#5-teacher-model-keep-code-defaults-and-this-experiment-separate"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5. Teacher Model: Keep Code Defaults and This Experiment Separate”</span></a></div>
+<p>The collection script’s original default example in the repo uses the DeepSeek provider and <code dir="auto">deepseek-v4-flash</code>. That’s a configurable default in the code, not the teacher actually used in this experiment.</p>
+<p>Data collection and teacher evaluation this time actually used:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">provider：Azure OpenAI compatible endpoint</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">deployment：gpt-5.6-luna</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Azure 响应模型版本：gpt-5.6-luna-2026-07-09</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">context window 配置：1,000,000 token</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">单次回答上限：2,048 token</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="provider：Azure OpenAI compatible endpointdeployment：gpt-5.6-lunaAzure 响应模型版本：gpt-5.6-luna-2026-07-09context window 配置：1,000,000 token单次回答上限：2,048 token"><div></div></button></div></figure></div>
+<p>Credentials are fetched dynamically per request and are not written to data or the repo. Each raw trajectory also records the actual provider, model name, base URL, context window, and max tokens, so when auditing a given collection run you should go by the trajectory records, not the script defaults.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="6-how-trajectories-are-collected">6. How Trajectories Are Collected</h2><a class="sl-anchor-link" href="#6-how-trajectories-are-collected"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6. How Trajectories Are Collected”</span></a></div>
+<p>Teacher trajectories and online GRPO trajectories serve different training objectives, so they store different things.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="61-teacher-trajectories">6.1 Teacher Trajectories</h3><a class="sl-anchor-link" href="#61-teacher-trajectories"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.1 Teacher Trajectories”</span></a></div>
+<p>Teacher collection keeps session, agent, turn, message, tool execution, and other events from Pi’s stdout, then reconstructs:</p>
+<ul>
+<li>system, assistant, and tool result messages;</li>
+<li>tool names, call arguments, start and end events;</li>
+<li>done, reward, reward detail, tool call count, and errors;</li>
+<li>session, elapsed time, and model config;</li>
+<li>a copy of every context actually sent to the teacher;</li>
+<li>whether it passed quality filtering and the reason for failure.</li>
+</ul>
+<p>Each attempt is written to:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">输出目录/raw/任务编号/样本编号.json</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="输出目录/raw/任务编号/样本编号.json"><div></div></button></div></figure></div>
+<p>Only trajectories where the environment finished successfully, the reward met the threshold, tool calls were valid, and the context check matched make it into the SFT data.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="62-online-grpo-trajectories">6.2 Online GRPO Trajectories</h3><a class="sl-anchor-link" href="#62-online-grpo-trajectories"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6.2 Online GRPO Trajectories”</span></a></div>
+<p>Each model turn goes through:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Pi 发出 /v1/chat/completions</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 将消息渲染为 prompt_ids</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ SGLang 返回 output_ids、output_log_probs 和 finish_reason</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ adapter 把回答返回 Pi，同时记录该 turn</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Pi 发出 /v1/chat/completions  → adapter 将消息渲染为 prompt_ids  → SGLang 返回 output_ids、output_log_probs 和 finish_reason  → adapter 把回答返回 Pi，同时记录该 turn"><div></div></button></div></figure></div>
+<p>Online training mainly stores <code dir="auto">prompt_ids</code>, <code dir="auto">output_ids</code>, the old policy’s <code dir="auto">output_log_probs</code>, finish reason, and message structure. After the task ends, the environment reward, task ID, tool call count, and termination reason are attached.</p>
+<p>A candidate doesn’t necessarily form just one training fragment. If the next turn’s prompt can safely extend the existing token sequence, it keeps concatenating; if rolling trimming causes a change at an earlier position that can’t be safely absorbed, a new fragment starts at that turn. All fragments belonging to the same candidate keep the same reward and candidate identity.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="7-rolling-context-trimming">7. Rolling Context Trimming</h2><a class="sl-anchor-link" href="#7-rolling-context-trimming"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7. Rolling Context Trimming”</span></a></div>
+<p>This project disables Pi’s built-in compaction and uses the shopping extension’s context hook instead. Right before each model request it:</p>
+<ol>
+<li>Finds all <code dir="auto">shop_act</code> tool results in the history.</li>
+<li>Keeps the 3 most recent results in full.</li>
+<li>Replaces the content of older results with placeholder text (see the code block below).</li>
+<li>Preserves message roles and the pairing between tool calls and results.</li>
+<li>Writes the context actually sent to the model into the trace.</li>
+</ol>
+<p>The placeholder text used in step 3 is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">[旧的 shop_act 工具结果已裁剪；done=false]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="[旧的 shop_act 工具结果已裁剪；done=false]"><div></div></button></div></figure></div>
+<p>This isn’t a one-time pass; it’s recomputed before every model request. Suppose there are five <code dir="auto">shop_act</code> results <code dir="auto">R1</code> through <code dir="auto">R5</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Currently generating</th>
+<th>Results produced so far</th>
+<th>Results the model sees this turn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1</td>
+<td>None</td>
+<td>None</td>
+</tr>
+<tr>
+<td>A2</td>
+<td>R1</td>
+<td>R1 full</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>R1, R2</td>
+<td>R1, R2 full</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>R1, R2, R3</td>
+<td>All three full</td>
+</tr>
+<tr>
+<td>A5</td>
+<td>R1, R2, R3, R4</td>
+<td>R1 is placeholder, R2 to R4 full</td>
+</tr>
+<tr>
+<td>Next turn</td>
+<td>R1 to R5</td>
+<td>R1, R2 are placeholders, R3 to R5 full</td>
+</tr>
+</tbody>
+</table>
+<p>The full Pi events still keep the original tool responses; the context trace stores the placeholder version the model actually saw at the time. SFT training uses the latter and never restores trimmed old results to full text.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="8-how-teacher-trajectories-become-sft-samples">8. How Teacher Trajectories Become SFT Samples</h2><a class="sl-anchor-link" href="#8-how-teacher-trajectories-become-sft-samples"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8. How Teacher Trajectories Become SFT Samples”</span></a></div>
+<p>Each assistant turn produces one sample:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">该轮教师实际看到的上下文 + 该轮教师回答 = 一条 SFT 样本</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="该轮教师实际看到的上下文 + 该轮教师回答 = 一条 SFT 样本"><div></div></button></div></figure></div>
+<p>For example, when training A5, R1 in the input is already placeholder text, and the training target is only A5. The converter also recomputes an expected context from the full events and compares it with the actual context trace; inconsistent trajectories don’t make it into the data.</p>
+<p>The final file is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">/nvme0/datasets/pi-slime-shop/sft_512_luna_20260831/prepared/turn_examples.jsonl</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="/nvme0/datasets/pi-slime-shop/sft_512_luna_20260831/prepared/turn_examples.jsonl"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="81-why-you-cant-just-put-the-whole-trimmed-trajectory-into-one-sample">8.1 Why You Can’t Just Put the Whole Trimmed Trajectory into One Sample</h3><a class="sl-anchor-link" href="#81-why-you-cant-just-put-the-whole-trimmed-trajectory-into-one-sample"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.1 Why You Can’t Just Put the Whole Trimmed Trajectory into One Sample”</span></a></div>
+<p>Without rolling trimming, a multi-turn conversation can in principle be represented as one static sequence:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">system, user, A1, R1, A2, R2, A3, R3, ...</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="system, user, A1, R1, A2, R2, A3, R3, ..."><div></div></button></div></figure></div>
+<p>and you just supervise all assistant tokens.</p>
+<p>With rolling trimming, R1 is full text when generating A4, but the same R1 has become placeholder text when generating A5. In a single static sequence R1 can’t be both at once, so storing per turn is the only way to exactly reproduce the teacher’s input at each decision.</p>
+<p>The current code builds samples per assistant turn uniformly, regardless of whether a given trajectory actually triggered trimming.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="82-causal-attention-and-loss-mask">8.2 Causal Attention and Loss Mask</h3><a class="sl-anchor-link" href="#82-causal-attention-and-loss-mask"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8.2 Causal Attention and Loss Mask”</span></a></div>
+<p>Rolling trimming only changes how data is organized; it doesn’t turn off causal attention. Each sample still does standard next-token prediction:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">L_i = -log P(x_i | x_0, x_1, ..., x_{i-1})</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="L_i = -log P(x_i | x_0, x_1, ..., x_{i-1})"><div></div></button></div></figure></div>
+<p>Suppose the token sequence is abbreviated as:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">[系统 S, 用户 U, 历史回答 H, 工具结果 T, 当前回答 A, 当前回答 B]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="[系统 S, 用户 U, 历史回答 H, 工具结果 T, 当前回答 A, 当前回答 B]"><div></div></button></div></figure></div>
+<p>The mask over target positions is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">[0, 0, 0, 0, 1, 1]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="[0, 0, 0, 0, 1, 1]"><div></div></button></div></figure></div>
+<p>The final loss is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">L = sum(mask_i × -log P(x_i | x_&lt;i)) / sum(mask_i)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="L = sum(mask_i × -log P(x_i | x_<i)) / sum(mask_i)"><div></div></button></div></figure></div>
+<p>So only the errors in predicting A and B go into the loss. Although S, U, H, and T have mask 0, they still take part in the forward pass and influence A and B through causal attention. <code dir="auto">mask=0</code> means the position isn’t supervised, not that the model can’t see it.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="9-teacher-data-and-sft-in-this-run">9. Teacher Data and SFT in This Run</h2><a class="sl-anchor-link" href="#9-teacher-data-and-sft-in-this-run"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9. Teacher Data and SFT in This Run”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="91-data-isolation">9.1 Data Isolation</h3><a class="sl-anchor-link" href="#91-data-isolation"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.1 Data Isolation”</span></a></div>
+<p>The repo ships four task pools directly: <code dir="auto">sft</code>, <code dir="auto">rl</code>, <code dir="auto">dev</code>, and <code dir="auto">official_test</code>, with 13,156, 6,577, 2,193, and 1,495 rows respectively. The experiment used the already-saved <code dir="auto">sft_512.jsonl</code>, <code dir="auto">rl_500.jsonl</code>, and <code dir="auto">official_test_200.jsonl</code>. These files aren’t generated on the fly when training or Eval starts; the current repo also doesn’t keep the script that selected these three experiment subsets from the full task pools. So their contents and isolation can be verified, but the original sampling algorithm can’t be reconstructed from the current code alone.</p>
+<p>Each row only stores Pi’s startup prompt and task metadata. The concrete shopping goal isn’t written in the prompt; instead, after Pi calls <code dir="auto">shop_reset</code>, ShopSimulator returns it based on the row’s <code dir="auto">task_id</code>. The 200 <code dir="auto">task_id</code>s in <code dir="auto">official_test_200.jsonl</code> are unique and all are members of the 1,495-row <code dir="auto">official_test.jsonl</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Purpose</th>
+<th>Tasks</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Teacher collection and SFT</td>
+<td>512</td>
+<td><code dir="auto">1ba9235729ce223272b7e628dc833307384528398d9c9539649d7db5e765d0c8</code></td>
+</tr>
+<tr>
+<td>GRPO</td>
+<td>500</td>
+<td><code dir="auto">cc656ea23193ea6dc067c86b2e907c31a01877ad6a94c72c2b9ccb8deca3f387</code></td>
+</tr>
+<tr>
+<td>official test</td>
+<td>200</td>
+<td><code dir="auto">139e30385e7e0cb2e71cd1a26318110110b2eaa9d56bf0a7ec9b457868313500</code></td>
+</tr>
+</tbody>
+</table>
+<p>Checking by <code dir="auto">task_id</code>, the three sets are pairwise disjoint.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="92-teacher-collection-results">9.2 Teacher Collection Results</h3><a class="sl-anchor-link" href="#92-teacher-collection-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.2 Teacher Collection Results”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Measured</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tasks attempted</td>
+<td>512</td>
+</tr>
+<tr>
+<td>Trajectories passing filtering</td>
+<td>365</td>
+</tr>
+<tr>
+<td>Task coverage</td>
+<td>71.2891%</td>
+</tr>
+<tr>
+<td>Failed trajectories</td>
+<td>147</td>
+</tr>
+<tr>
+<td>Full-reward trajectories</td>
+<td>259</td>
+</tr>
+<tr>
+<td>Average reward of passing trajectories</td>
+<td>0.907805</td>
+</tr>
+<tr>
+<td>Total time across all trajectories</td>
+<td>23,312.517 s</td>
+</tr>
+<tr>
+<td>Teacher responses</td>
+<td>3,973</td>
+</tr>
+<tr>
+<td>Total tokens recorded</td>
+<td>7,176,619</td>
+</tr>
+<tr>
+<td>Input tokens</td>
+<td>400,201</td>
+</tr>
+<tr>
+<td>Output tokens</td>
+<td>182,880</td>
+</tr>
+<tr>
+<td>Cache read tokens</td>
+<td>661,575</td>
+</tr>
+<tr>
+<td>Cache write tokens</td>
+<td>5,931,963</td>
+</tr>
+</tbody>
+</table>
+<p>Task coverage is computed as <code dir="auto">365 ÷ 512 = 71.2891%</code>: each of the 512 distinct tasks was attempted once, and 365 of them left at least one qualifying trajectory. It’s neither product category coverage nor an Eval success rate.</p>
+<p>Total tokens come from the Azure usage field and include cache reads and cache writes; reasoning tokens are part of output tokens and aren’t double-counted. All 147 failed trajectories didn’t complete the environment task and got zero reward.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="93-sft-data">9.3 SFT Data</h3><a class="sl-anchor-link" href="#93-sft-data"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.3 SFT Data”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Measured</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Passing trajectories</td>
+<td>365</td>
+</tr>
+<tr>
+<td>Per-turn SFT samples</td>
+<td>2,974</td>
+</tr>
+<tr>
+<td>Context trace mismatches</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Samples over 16,384 tokens</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Average sample length</td>
+<td>2,067.928 tokens</td>
+</tr>
+<tr>
+<td>P95 sample length</td>
+<td>4,013 tokens</td>
+</tr>
+<tr>
+<td>Max sample length</td>
+<td>5,943 tokens</td>
+</tr>
+<tr>
+<td>Average supervised target length</td>
+<td>36.159 tokens</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="94-sft-for-the-three-sizes">9.4 SFT for the Three Sizes</h3><a class="sl-anchor-link" href="#94-sft-for-the-three-sizes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9.4 SFT for the Three Sizes”</span></a></div>
+<p>All three models use the same 2,974 semantic samples, with tokens and loss masks regenerated by each model’s own tokenizer. Each model trains for 1 epoch; global batch size is 2, so each run is 1,487 optimizer steps.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Qwen3.5-2B</th>
+<th>Qwen3.5-4B</th>
+<th>Qwen3.5-9B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Epochs</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>optimizer step</td>
+<td>1,487</td>
+<td>1,487</td>
+<td>1,487</td>
+</tr>
+<tr>
+<td>Parallelism</td>
+<td>2-way data parallel</td>
+<td>2-way data parallel</td>
+<td>2-way tensor parallel</td>
+</tr>
+<tr>
+<td>optimizer CPU offload</td>
+<td>None</td>
+<td>None</td>
+<td>25%</td>
+</tr>
+<tr>
+<td>actor training time</td>
+<td>545.169 s</td>
+<td>972.717 s</td>
+<td>2,373.930 s</td>
+</tr>
+<tr>
+<td>Throughput</td>
+<td>11,291.849 token/s</td>
+<td>6,328.632 token/s</td>
+<td>2,593.154 token/s</td>
+</tr>
+<tr>
+<td>Last step loss</td>
+<td>0.119018</td>
+<td>0.097600</td>
+<td>0.133636</td>
+</tr>
+</tbody>
+</table>
+<p>For 2B, peak learning rate is <code dir="auto">1e-5</code>, cosine-decayed to <code dir="auto">1e-6</code>, with a 5% warmup ratio. All three production runs exported Megatron and Hugging Face checkpoints.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="10-grpo-post-training">10. GRPO Post-Training</h2><a class="sl-anchor-link" href="#10-grpo-post-training"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10. GRPO Post-Training”</span></a></div>
+<p>Each model starts from its own SFT checkpoint and trains 1 epoch on the same 500 tasks:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">每个任务 4 个 candidate</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">每个 rollout 批次 5 个任务</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">500 个任务 ÷ 5 = 100 个 rollout 批次</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">500 × 4 = 2,000 条 candidate</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">100 次 optimizer update</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="每个任务 4 个 candidate每个 rollout 批次 5 个任务500 个任务 ÷ 5 = 100 个 rollout 批次500 × 4 = 2,000 条 candidate100 次 optimizer update"><div></div></button></div></figure></div>
+<p>Shared config: learning rate <code dir="auto">1e-6</code>, KL coefficient <code dir="auto">0.001</code>, <code dir="auto">low_var_kl</code>, clip lower bound <code dir="auto">0.2</code>, upper bound <code dir="auto">0.28</code>, temperature <code dir="auto">1.0</code>, at most 40 model turns, keeping the 3 most recent full tool results.</p>
+<p>ShopSimulator first returns an environment reward for each candidate; the 4 rewards for the same task are then centered within the group, optionally normalized by standard deviation, to get the GRPO advantage. SFT only imitates the teacher’s responses, while GRPO updates the policy directly with this relative advantage.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Qwen3.5-2B</th>
+<th>Qwen3.5-4B</th>
+<th>Qwen3.5-9B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Parallelism</td>
+<td>2-way data parallel</td>
+<td>2-way data parallel</td>
+<td>2-way tensor parallel</td>
+</tr>
+<tr>
+<td>optimizer CPU offload</td>
+<td>None</td>
+<td>None</td>
+<td>50%</td>
+</tr>
+<tr>
+<td>log-prob chunking</td>
+<td>None</td>
+<td>None</td>
+<td>1,024 tokens</td>
+</tr>
+<tr>
+<td>Tasks / candidates</td>
+<td>500 / 2,000</td>
+<td>500 / 2,000</td>
+<td>500 / 2,000</td>
+</tr>
+<tr>
+<td>turn fragment</td>
+<td>5,678</td>
+<td>15,287</td>
+<td>14,655</td>
+</tr>
+<tr>
+<td>Task groups with nonzero reward variance</td>
+<td>332 (66.4%)</td>
+<td>311 (62.2%)</td>
+<td>256 (51.2%)</td>
+</tr>
+<tr>
+<td>Positive-reward candidates</td>
+<td>1,930 (96.5%)</td>
+<td>1,938 (96.9%)</td>
+<td>1,941 (97.05%)</td>
+</tr>
+<tr>
+<td>Mean candidate reward</td>
+<td>0.765148</td>
+<td>0.802047</td>
+<td>0.807765</td>
+</tr>
+<tr>
+<td>Normal environment termination</td>
+<td>1,993</td>
+<td>1,984</td>
+<td>1,978</td>
+</tr>
+<tr>
+<td>Agent stopped on its own</td>
+<td>3</td>
+<td>1</td>
+<td>9</td>
+</tr>
+<tr>
+<td>Hit turn limit</td>
+<td>4</td>
+<td>15</td>
+<td>13</td>
+</tr>
+<tr>
+<td>optimizer step</td>
+<td>100</td>
+<td>100</td>
+<td>100</td>
+</tr>
+<tr>
+<td>Total step time</td>
+<td>4,305.499 s</td>
+<td>6,825.627 s</td>
+<td>10,623.996 s</td>
+</tr>
+<tr>
+<td>Last total loss</td>
+<td>1.352822e-05</td>
+<td>9.828806e-06</td>
+<td>7.133721e-06</td>
+</tr>
+<tr>
+<td>Last KL loss</td>
+<td>0.013530</td>
+<td>0.009832</td>
+<td>0.007136</td>
+</tr>
+</tbody>
+</table>
+<p>All three production GRPO runs kept all 500 task groups and 2,000 candidates; the recorded loss, policy loss, KL loss, and gradient norms are all finite.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="11-who-actually-scores-the-eval">11. Who Actually Scores the Eval</h2><a class="sl-anchor-link" href="#11-who-actually-scores-the-eval"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11. Who Actually Scores the Eval”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="111-how-eval-runs">11.1 How Eval Runs</h3><a class="sl-anchor-link" href="#111-how-eval-runs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11.1 How Eval Runs”</span></a></div>
+<p>Each row of <code dir="auto">official_test_200.jsonl</code> is one task, 200 rows in total. <code dir="auto">run_eval.sh</code> starts one Ray/Slime eval job and one shared SGLang engine, then generates one candidate per task:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">读入一行测试任务</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Slime 调用 generate.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 为该任务启动一个 Pi</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ Pi 与 ShopSimulator 多轮交互</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ ShopSimulator 在购买或结束时返回评分</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 保存 rollout dump</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 下一个任务继续复用同一个 SGLang engine</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="读入一行测试任务  → Slime 调用 generate.py  → 为该任务启动一个 Pi  → Pi 与 ShopSimulator 多轮交互  → ShopSimulator 在购买或结束时返回评分  → 保存 rollout dump  → 下一个任务继续复用同一个 SGLang engine"><div></div></button></div></figure></div>
+<p>Eval only does rollouts, no parameter updates. Local models use temperature <code dir="auto">1.0</code>, rollout seed 42, and a max context of 16,384 tokens; Luna uses the Azure endpoint without explicitly setting the same temperature and seed.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="112-who-decides-pass-or-fail">11.2 Who Decides Pass or Fail</h3><a class="sl-anchor-link" href="#112-who-decides-pass-or-fail"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11.2 Who Decides Pass or Fail”</span></a></div>
+<p>What actually scores the shopping outcome is ShopSimulator, not Pi, SGLang, or the language model. After a buy action, the environment returns:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">done</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">reward</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_type</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_att</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_option</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_price</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">purchase_asin</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">goal_asin</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="donerewardr_typer_attr_optionr_pricepurchase_asingoal_asin"><div></div></button></div></figure></div>
+<p><code dir="auto">generate.py</code> only receives and stores the environment result: the environment reward is kept only when <code dir="auto">done=true</code>; otherwise the training reward is forced to 0. <code dir="auto">summarize_eval.py</code> merges the fragments of the same candidate, then <code dir="auto">common.py</code> aggregates them with fixed definitions:</p>
+<ul>
+<li>Completed: an environment <code dir="auto">reward_detail</code> exists.</li>
+<li>Positive reward: <code dir="auto">reward &gt; 0</code>.</li>
+<li>Strict success: <code dir="auto">r_type</code>, <code dir="auto">r_att</code>, <code dir="auto">r_option</code>, and <code dir="auto">r_price</code> all equal 1.</li>
+<li><code dir="auto">r_hard</code>: product of the four sub-scores.</li>
+<li>Correct product: the purchased ASIN equals the target ASIN in the data.</li>
+</ul>
+<p>For example, a result of:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">r_type=1, r_att=1, r_option=1, r_price=0.5</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="r_type=1, r_att=1, r_option=1, r_price=0.5"><div></div></button></div></figure></div>
+<p>may get a positive reward but isn’t a strict success, with <code dir="auto">r_hard = 1 × 1 × 1 × 0.5 = 0.5</code>.</p>
+<p>Since <code dir="auto">k=1</code> this time and each task is attempted once, pass@1 (“at least one success for a task”) is just the success ratio over the 200 single results. Per-task reward variance being all 0 is likewise only because each task has a single candidate, and shouldn’t be read as the model’s generation being fully deterministic.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="12-all-official-eval-metrics">12. All Official Eval Metrics</h2><a class="sl-anchor-link" href="#12-all-official-eval-metrics"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12. All Official Eval Metrics”</span></a></div>
+<p>Each group covers the same 200 test tasks, sampled once per task.</p>
+<table>
+<thead>
+<tr>
+<th>Model stage</th>
+<th>Completion rate</th>
+<th>Positive reward pass@1</th>
+<th>Correct product pass@1</th>
+<th>Strict success pass@1</th>
+<th><code dir="auto">r_type</code></th>
+<th><code dir="auto">r_att</code></th>
+<th><code dir="auto">r_option</code></th>
+<th><code dir="auto">r_price</code></th>
+<th><code dir="auto">r_loose</code></th>
+<th><code dir="auto">r_hard</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3.5-2B Base</td>
+<td>2.0%</td>
+<td>0.5%</td>
+<td>0.0%</td>
+<td>0.0%</td>
+<td>0.020000</td>
+<td>0.000833</td>
+<td>0.000000</td>
+<td>0.005000</td>
+<td>0.001250</td>
+<td>0.000000</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B SFT</td>
+<td>100.0%</td>
+<td>93.5%</td>
+<td>34.5%</td>
+<td>21.0%</td>
+<td>1.000000</td>
+<td>0.606346</td>
+<td>0.279167</td>
+<td>0.765000</td>
+<td>0.569282</td>
+<td>0.249012</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B GRPO</td>
+<td>100.0%</td>
+<td>97.5%</td>
+<td>47.5%</td>
+<td>33.0%</td>
+<td>1.000000</td>
+<td>0.728276</td>
+<td>0.413333</td>
+<td>0.830000</td>
+<td>0.681106</td>
+<td>0.379274</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B Base</td>
+<td>60.0%</td>
+<td>59.5%</td>
+<td>28.5%</td>
+<td>15.5%</td>
+<td>0.600000</td>
+<td>0.433405</td>
+<td>0.182500</td>
+<td>0.540000</td>
+<td>0.399799</td>
+<td>0.168786</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B SFT</td>
+<td>98.5%</td>
+<td>92.5%</td>
+<td>36.5%</td>
+<td>25.0%</td>
+<td>0.985000</td>
+<td>0.635124</td>
+<td>0.318333</td>
+<td>0.810000</td>
+<td>0.597258</td>
+<td>0.281818</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B GRPO</td>
+<td>96.0%</td>
+<td>93.0%</td>
+<td>47.0%</td>
+<td>35.5%</td>
+<td>0.960000</td>
+<td>0.742096</td>
+<td>0.434167</td>
+<td>0.785000</td>
+<td>0.686402</td>
+<td>0.394446</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B Base</td>
+<td>26.0%</td>
+<td>25.5%</td>
+<td>14.0%</td>
+<td>7.0%</td>
+<td>0.260000</td>
+<td>0.200214</td>
+<td>0.095000</td>
+<td>0.230000</td>
+<td>0.186314</td>
+<td>0.085036</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B SFT</td>
+<td>95.0%</td>
+<td>91.0%</td>
+<td>42.0%</td>
+<td>28.0%</td>
+<td>0.950000</td>
+<td>0.670958</td>
+<td>0.340000</td>
+<td>0.805000</td>
+<td>0.624330</td>
+<td>0.311190</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B GRPO</td>
+<td>99.5%</td>
+<td>97.5%</td>
+<td>51.0%</td>
+<td>39.0%</td>
+<td>0.995000</td>
+<td>0.765328</td>
+<td>0.452500</td>
+<td>0.835000</td>
+<td>0.711599</td>
+<td>0.424702</td>
+</tr>
+<tr>
+<td>Azure GPT-5.6 Luna teacher</td>
+<td>88.0%</td>
+<td>86.5%</td>
+<td>51.0%</td>
+<td>44.5%</td>
+<td>0.880000</td>
+<td>0.705833</td>
+<td>0.510000</td>
+<td>0.820000</td>
+<td>0.683956</td>
+<td>0.481315</td>
+</tr>
+</tbody>
+</table>
+<p>The result files also include the following sampling stats:</p>
+<table>
+<thead>
+<tr>
+<th>Model stage</th>
+<th>Share of all-zero-reward tasks</th>
+<th>Share of tasks with nonzero per-task reward variance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3.5-2B Base</td>
+<td>99.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B SFT</td>
+<td>6.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B GRPO</td>
+<td>2.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B Base</td>
+<td>40.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B SFT</td>
+<td>7.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-4B GRPO</td>
+<td>7.0%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B Base</td>
+<td>74.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B SFT</td>
+<td>9.0%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Qwen3.5-9B GRPO</td>
+<td>2.5%</td>
+<td>0.0%</td>
+</tr>
+<tr>
+<td>Azure GPT-5.6 Luna teacher</td>
+<td>13.5%</td>
+<td>0.0%</td>
+</tr>
+</tbody>
+</table>
+<p>The per-task reward variance share is all zero because each task has only one candidate; you can’t use it to judge whether model inference is deterministic.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="121-how-to-read-this">12.1 How to Read This</h3><a class="sl-anchor-link" href="#121-how-to-read-this"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12.1 How to Read This”</span></a></div>
+<ul>
+<li>Compared with their SFT models, GRPO raises strict success for 2B, 4B, and 9B by 12, 10.5, and 11 percentage points respectively.</li>
+<li>Correct-product rate goes up by 13, 10.5, and 9 percentage points respectively.</li>
+<li>9B GRPO has the highest student strict success rate at 39.0%; Luna is still 5.5 points higher.</li>
+<li>9B GRPO and Luna both have a 51.0% correct-product rate, but Luna has a higher <code dir="auto">r_hard</code>, meaning there’s still a gap in satisfying all requirements once the product is chosen.</li>
+<li>4B Base is clearly better than 9B Base. Only one seed was run here and the two have different stopping behavior, so you can’t conclude “bigger models are worse” from this.</li>
+</ul>
+<p>Completion rate and strict success rate are different metrics. For example, 2B SFT has 100% completion but only 21% strict success, meaning it reliably makes it to a purchase but often doesn’t satisfy all requirements at once.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="13-why-9b-runs-out-of-memory">13. Why 9B Runs Out of Memory</h2><a class="sl-anchor-link" href="#13-why-9b-runs-out-of-memory"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13. Why 9B Runs Out of Memory”</span></a></div>
+<p>The 9B model’s Hugging Face weights actually have 9,653,104,368 parameters, and the weight files total 19,306,216,416 bytes, i.e. 17.98 GiB. Training needs more than BF16 weights: it also needs gradients, FP32 master parameters, Adam first moments, Adam second moments, activations, and temporary tensors.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="131-per-gpu-persistent-state">13.1 Per-GPU Persistent State</h3><a class="sl-anchor-link" href="#131-per-gpu-persistent-state"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.1 Per-GPU Persistent State”</span></a></div>
+<p>9B uses tensor parallel across two GPUs. The Megatron log shows each rank actually holds 5,285,884,416 local parameters, so you can’t simply divide the total parameter count by 2. In the training config, model weights are BF16; main gradients, FP32 master parameters, and the two Adam states are FP32.</p>
+<table>
+<thead>
+<tr>
+<th>Per-GPU state</th>
+<th>Calculation</th>
+<th>Estimated memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BF16 model weights</td>
+<td>5,285,884,416 × 2 byte</td>
+<td>9.846 GiB</td>
+</tr>
+<tr>
+<td>FP32 main gradients</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>FP32 master parameters</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>Adam first moment</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>Adam second moment</td>
+<td>5,285,884,416 × 4 byte</td>
+<td>19.691 GiB</td>
+</tr>
+<tr>
+<td>Total</td>
+<td>5,285,884,416 × 18 byte</td>
+<td><strong>88.612 GiB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Each GPU’s physical capacity is only 93.02 GiB, so after persistent state there’s theoretically only about 4.41 GiB left, and that’s before counting activations, logits, CUDA context, NCCL buffers, and allocator reserved space.</p>
+<p>CPU offload moves the FP32 master parameters and the two Adam moments; BF16 weights and main gradients stay on the GPU:</p>
+<table>
+<thead>
+<tr>
+<th>Offload ratio</th>
+<th>Estimated per-GPU persistent state</th>
+<th>Savings vs. no offload</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0%</td>
+<td>88.612 GiB</td>
+<td>0 GiB</td>
+</tr>
+<tr>
+<td>25%</td>
+<td>73.843 GiB</td>
+<td>14.769 GiB</td>
+</tr>
+<tr>
+<td>50%</td>
+<td>59.074 GiB</td>
+<td>29.537 GiB</td>
+</tr>
+<tr>
+<td>100%</td>
+<td>29.537 GiB</td>
+<td>59.074 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>The production SFT run with 25% offload measured 89.76 GiB before clearing the cache. Subtracting the 73.843 GiB of persistent state, the observed difference for other dynamic and runtime usage is 15.917 GiB. Using that as an order-of-magnitude estimate, without offload you’d reach about:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">88.612 + 15.917 = 104.529 GiB &gt; 93.02 GiB</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="88.612 + 15.917 = 104.529 GiB > 93.02 GiB"><div></div></button></div></figure></div>
+<p>This isn’t an exact peak prediction, since the actual OOM happens before all state is built; it shows why two-GPU tensor parallel alone isn’t enough.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="132-the-actual-sft-oom">13.2 The Actual SFT OOM</h3><a class="sl-anchor-link" href="#132-the-actual-sft-oom"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.2 The Actual SFT OOM”</span></a></div>
+<p>The failure happened at the first <code dir="auto">optimizer.step()</code>, not during the forward pass:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">前向</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 反向并生成梯度</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ FusedAdam 第一次延迟创建 optimizer 状态</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ 创建 exp_avg_sq 还需 1.89 GiB</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ GPU 只剩 1.49 GiB</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">→ OOM</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="前向  → 反向并生成梯度  → FusedAdam 第一次延迟创建 optimizer 状态  → 创建 exp_avg_sq 还需 1.89 GiB  → GPU 只剩 1.49 GiB  → OOM"><div></div></button></div></figure></div>
+<p>100% optimizer CPU offload works, but each step is too slow. The production SFT run picked 25% offload, updating the optimizer state for roughly a quarter of the parameters on the CPU, and finished all 1,487 steps.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="133-the-actual-grpo-oom">13.3 The Actual GRPO OOM</h3><a class="sl-anchor-link" href="#133-the-actual-grpo-oom"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13.3 The Actual GRPO OOM”</span></a></div>
+<p>GRPO also has to compute log-probs for the reference model and the current policy, plus KL and policy loss. Qwen3.5’s vocabulary size is 248,320; with two-GPU tensor parallel, each GPU handles 124,160 tokens of vocab. Processing 12,288 tokens at once, a single FP32 log-prob temporary tensor is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">12,288 × 124,160 × 4 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">= 6,102,712,320 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">= 5.6836 GiB</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="12,288 × 124,160 × 4 byte= 6,102,712,320 byte= 5.6836 GiB"><div></div></button></div></figure></div>
+<p>The log showed exactly a 5.68 GiB allocation request with only 4.28 GiB free, so the first GRPO probe went OOM.</p>
+<p>With 1,024-token chunking, a single temporary tensor drops to:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">1,024 × 124,160 × 4 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">= 508,559,360 byte</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">≈ 485 MiB</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="1,024 × 124,160 × 4 byte= 508,559,360 byte≈ 485 MiB"><div></div></button></div></figure></div>
+<p>The second probe still failed: it needed about 476 MiB with only about 290 MiB free. It took 50% optimizer CPU offload combined with 1,024-token log-prob chunking to finish all 100 GRPO steps.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="14-what-each-memory-optimization-changes">14. What Each Memory Optimization Changes</h2><a class="sl-anchor-link" href="#14-what-each-memory-optimization-changes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “14. What Each Memory Optimization Changes”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it changes</th>
+<th>What it mainly reduces</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tensor parallel</td>
+<td>Splits the same model’s matrices and vocab dimension across two GPUs</td>
+<td>Per-GPU weights, gradients, and logits width</td>
+<td>More inter-GPU communication</td>
+</tr>
+<tr>
+<td>Activation recomputation</td>
+<td>Doesn’t keep all intermediate activations from the forward pass; recomputes them in backward</td>
+<td>Activations</td>
+<td>More compute</td>
+</tr>
+<tr>
+<td>Dynamic batch with a 12,288-token per-GPU cap</td>
+<td>Builds micro-batches by actual token count</td>
+<td>Avoids oversized activations from stacking long sequences</td>
+<td>Doesn’t solve the large-vocab logits peak on its own</td>
+</tr>
+<tr>
+<td>Optimizer CPU offload</td>
+<td>Stores and updates part of the optimizer state on CPU</td>
+<td>Persistent optimizer state on GPU</td>
+<td>More CPU compute and GPU/CPU transfer</td>
+</tr>
+<tr>
+<td>1,024-token log-prob chunking</td>
+<td>Computes logits and softmax chunk by chunk along the token dimension</td>
+<td>Temporary log-prob peak</td>
+<td>More loops and kernel launches</td>
+</tr>
+<tr>
+<td>SGLang colocated with training</td>
+<td>Rollout and training reuse the same GPUs in alternating phases</td>
+<td>No separate set of rollout GPUs needed</td>
+<td>Memory must be managed carefully at phase switches</td>
+</tr>
+</tbody>
+</table>
+<p>Final configuration:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>SFT</th>
+<th>GRPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B</td>
+<td>2-way data parallel, no OOM in production</td>
+<td>2-way data parallel, no OOM in production</td>
+</tr>
+<tr>
+<td>4B</td>
+<td>2-way data parallel, no OOM in production</td>
+<td>2-way data parallel, no OOM in production</td>
+</tr>
+<tr>
+<td>9B</td>
+<td>2-way tensor parallel, activation recomputation, 25% optimizer CPU offload</td>
+<td>2-way tensor parallel, 50% optimizer CPU offload, 1,024-token log-prob chunking</td>
+</tr>
+</tbody>
+</table>
+<p>Before the 9B production runs there was one SFT OOM and two GRPO OOMs; these failed probes aren’t counted in the official training results.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="15-reward-hacking-check">15. Reward Hacking Check</h2><a class="sl-anchor-link" href="#15-reward-hacking-check"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15. Reward Hacking Check”</span></a></div>
+<p>So far I haven’t found any confirmed reward hacking, but I also can’t claim it’s fully ruled out.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="151-why-the-model-cant-just-fake-the-reward">15.1 Why the Model Can’t Just Fake the Reward</h3><a class="sl-anchor-link" href="#151-why-the-model-cant-just-fake-the-reward"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15.1 Why the Model Can’t Just Fake the Reward”</span></a></div>
+<p>The model can only generate ShopSimulator actions; it can’t submit a reward directly. After a purchase, the environment returns done, reward, sub-scores, the purchased ASIN, and the target ASIN; trajectories that didn’t finish normally get a training reward forced to 0. GRPO only computes relative advantage over environment rewards within the same task, and plain text never gets parsed as a reward.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="152-evidence-for-no-obvious-hacking">15.2 Evidence for “No Obvious Hacking”</h3><a class="sl-anchor-link" href="#152-evidence-for-no-obvious-hacking"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15.2 Evidence for “No Obvious Hacking””</span></a></div>
+<p>On a test set disjoint from the GRPO training tasks, loose reward, correct-product rate, and strict success rate all go up together for all three sizes:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th><code dir="auto">r_loose</code>: SFT → GRPO</th>
+<th>Correct product: SFT → GRPO</th>
+<th>Strict success: SFT → GRPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B</td>
+<td>0.569282 → 0.681106</td>
+<td>34.5% → 47.5%</td>
+<td>21.0% → 33.0%</td>
+</tr>
+<tr>
+<td>4B</td>
+<td>0.597258 → 0.686402</td>
+<td>36.5% → 47.0%</td>
+<td>25.0% → 35.5%</td>
+</tr>
+<tr>
+<td>9B</td>
+<td>0.624330 → 0.711599</td>
+<td>42.0% → 51.0%</td>
+<td>28.0% → 39.0%</td>
+</tr>
+</tbody>
+</table>
+<p>If only the loose reward went up while correct-product rate and strict success went down, that would be a clear red flag; that pattern didn’t show up here.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="153-scoring-edge-cases-found">15.3 Scoring Edge Cases Found</h3><a class="sl-anchor-link" href="#153-scoring-edge-cases-found"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15.3 Scoring Edge Cases Found”</span></a></div>
+<p>Positive reward is not success. The positive reward rates for 2B, 4B, and 9B GRPO are 97.5%, 93.0%, and 97.5%, but strict success rates are only 33.0%, 35.5%, and 39.0%. Near-100% positive reward shouldn’t be described as near-100% task success.</p>
+<p>I also found a few trajectories where “all four sub-scores are 1, but the purchased ASIN differs from the target ASIN”:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Strict success trajectories</th>
+<th>Purchased ASIN differs from target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B GRPO</td>
+<td>66</td>
+<td>1</td>
+</tr>
+<tr>
+<td>4B GRPO</td>
+<td>71</td>
+<td>4</td>
+</tr>
+<tr>
+<td>9B GRPO</td>
+<td>78</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Luna teacher</td>
+<td>89</td>
+<td>2</td>
+</tr>
+</tbody>
+</table>
+<p>This isn’t necessarily reward hacking: the same request may be satisfied by multiple products, and Luna shows it too. But the current “strict success” only requires the four sub-scores to be 1, not that the ASIN matches the target preset in the data. If the business requires a unique target product, this is a gap in the reward definition; if equivalent products are acceptable, these substitutes need manual review.</p>
+<p>Training and Eval use the same ShopSimulator scoring logic, with no independent human review or second grader. If the grader has a systematic loophole, the model could exploit it on both training and test sets, and the current metrics can’t fully detect that.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="16-runtime-environment-and-main-artifacts">16. Runtime Environment and Main Artifacts</h2><a class="sl-anchor-link" href="#16-runtime-environment-and-main-artifacts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “16. Runtime Environment and Main Artifacts”</span></a></div>
+<p>Runtime environment: 2 × NVIDIA H100 NVL, 95,830 MiB per GPU; Python 3.12.14; PyTorch 2.11.0+cu129; Transformers 5.12.1; Ray 2.57.0; SGLang 0.5.15.post1; Pi 0.84.2.</p>
+<p>All main artifacts are on mounted disks:</p>
+<ul>
+<li>Teacher data: <code dir="auto">/nvme0/datasets/pi-slime-shop/sft_512_luna_20260831</code></li>
+<li>2B SFT: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/sft_luna_512_20260831_gbs2_dp2</code></li>
+<li>2B GRPO: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/rl_luna_sft_rl500_20260831</code></li>
+<li>4B SFT: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/sft_luna_4b_20260901_gbs2_dp2</code></li>
+<li>4B GRPO: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/rl_luna_4b_sft_rl500_20260901_dp2</code></li>
+<li>9B SFT: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/sft_luna_9b_20260901_gbs2_tp2_v4_cpuopt25</code></li>
+<li>9B GRPO: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/rl_luna_9b_sft_rl500_20260901_tp2_cpuopt50_chunk1024</code></li>
+<li>Luna Eval: <code dir="auto">/nvme0/datasets/pi-slime-shop/teacher_luna_official200_20260901/eval_results.json</code></li>
+</ul>
+<p>Official Eval files for each student model:</p>
+<ul>
+<li>2B Base: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/eval_base_official200_20260831/eval_results.json</code></li>
+<li>2B SFT: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/eval_sft_official200_20260831/eval_results.json</code></li>
+<li>2B GRPO: <code dir="auto">/nvme1/verl_outputs/pi-slime-shop/eval_rl_official200_20260831/eval_results.json</code></li>
+<li>4B Base/SFT/GRPO: in <code dir="auto">eval_4b_base_official200_20260901_v2</code>, <code dir="auto">eval_4b_sft_official200_20260901</code>, and <code dir="auto">eval_4b_grpo_official200_20260901</code> respectively</li>
+<li>9B Base/SFT/GRPO: in <code dir="auto">eval_9b_base_official200_20260901</code>, <code dir="auto">eval_9b_sft_official200_20260901</code>, and <code dir="auto">eval_9b_grpo_official200_20260901</code> respectively</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="17-recommended-reading-order">17. Recommended Reading Order</h2><a class="sl-anchor-link" href="#17-recommended-reading-order"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “17. Recommended Reading Order”</span></a></div>
+<ol>
+<li><code dir="auto">config/shop_rl.json</code>: start with the candidate count, lengths, and custom entry points.</li>
+<li><code dir="auto">generate.py</code>: how Slime creates the candidate session, starts Pi, and receives the reward.</li>
+<li><code dir="auto">pi_harness.py</code>: Pi config, process, and event parsing.</li>
+<li><code dir="auto">shop_extension.ts</code>: tools, environment calls, and rolling trimming.</li>
+<li>Adapter and trajectory code: online token recording and training fragment formation.</li>
+<li><code dir="auto">collect_sft.py</code> and <code dir="auto">prepare_sft.py</code>: how teacher trajectories are written to disk and turned into per-turn samples.</li>
+<li>SFT rollout, mask, and loss code: how the loss mask feeds into the final loss.</li>
+<li><code dir="auto">run_eval.sh</code>, <code dir="auto">summarize_eval.py</code>, and <code dir="auto">common.py</code>: Eval launch, result merging, and the pass definition.</li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="18-limits-of-the-conclusions">18. Limits of the Conclusions</h2><a class="sl-anchor-link" href="#18-limits-of-the-conclusions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “18. Limits of the Conclusions”</span></a></div>
+<p>This experiment confirms that this engineering path can complete teacher SFT, GRPO, and unified Eval for 2B, 4B, and 9B on two H100 NVL GPUs. GRPO improves strict success on the held-out test set at all three sizes, and 9B GRPO is currently the strongest student model.</p>
+<p>Three limits still apply. First, each task was sampled only once, so there are no multi-seed confidence intervals. Second, Luna’s sampling implementation isn’t exactly the same as local SGLang’s. Third, training and Eval share the same environment grader, so for reward hacking I can only say “no clear evidence found,” not “fully ruled out.”</p>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/en/agent-infra/post-training/agent-lightning/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Notes on the Agent Lightning Project</span></span></a><a href="/en/agent-infra/post-training/rl-tic-tac-toe/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Getting Started with Reinforcement Learning: Tic-Tac-Toe</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

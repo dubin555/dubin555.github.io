@@ -1,0 +1,757 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>SynthVision: Reproducing and Experimenting with Synthetic Medical VQA Data | Tech Notes</title><link rel="canonical" href="https://dubin555.github.io/en/agent-infra/synthetic-data/synthvision-medical-vqa/"/><link rel="alternate" hreflang="zh-CN" href="https://dubin555.github.io/zh/agent-infra/synthetic-data/synthvision-medical-vqa/"/><link rel="alternate" hreflang="en" href="https://dubin555.github.io/en/agent-infra/synthetic-data/synthvision-medical-vqa/"/><link rel="alternate" hreflang="x-default" href="https://dubin555.github.io/zh/agent-infra/synthetic-data/synthvision-medical-vqa/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.1"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="SynthVision: Reproducing and Experimenting with Synthetic Medical VQA Data"/><meta property="og:type" content="article"/><meta property="og:url" content="https://dubin555.github.io/en/agent-infra/synthetic-data/synthvision-medical-vqa/"/><meta property="og:locale" content="en"/><meta property="og:description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><meta property="og:site_name" content="Tech Notes"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="大数据、Data Infra、Agent Infra 与 LLM 的源码阅读和实践记录。"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.fQyEdnf0.css"><script type="module" src="/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/en" class="site-title sl-flex" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Tech Notes</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.CIcUPm-U.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/synthetic-data/synthvision-medical-vqa/" selected data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0p70bc1" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Big Data &amp; Data Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM Data Processing</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/pretraining-data-cleaning-overview/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Panorama of LLM Pretraining Data Cleaning</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/fineweb-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FineWeb: A Deep Dive into a Web Pretraining Data Cleaning Pipeline</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/laion-5b/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LAION-5B Paper Notes: Data Construction, Cleaning, and Code Walkthrough</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/datatrove-source-notes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataTrove Source Code Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/vitra-egocentric-video/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VITRA: A Code Walkthrough from Egocentric Video to Embodied Training Data</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/omnibehavior/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OmniBehavior Reading Notes: User Behavior Simulation Evaluation and Building a Lance Dataset</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DCLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-pipeline/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Walkthrough of the DCLM Data Processing Pipeline</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Study Notes on DCLM Data Ablation Experiments</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dclm/dclm-exp-data/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DCLM exp_data: How Dataset, Model, and Eval References Link Together</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>DataFlow</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflow-rayorch/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow, DataFlow-MM and RayOrch: Principles and Design</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflow-mm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlow-MM: Design Patterns in a Multimodal Data Framework</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/llm-data-processing/dataflow/dataflex/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataFlex: Data Selection and Data Mixing</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Kubernetes</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/kubernetes/kueue-queueing-preemption-webhook/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Kueue: What It Does, Queuing, Preemption, and How the Webhook Works</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/kubernetes/skypilot-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SkyPilot Source Code Deep Dive: The Full Path from User Request to Cloud Execution</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Storage</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/lance-iceberg-lakehouse/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>From BI to AI: A Dual-Format Lakehouse with Lance × Iceberg</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/iceberg-from-hive/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Understanding Iceberg Through the Limitations of the Hive Table Format</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/curvine-cache/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Curvine: Caching Internals, Read/Write Paths, and Application Integration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/storage/blob-stream/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Blob Stream: Architecture, Read/Write Internals, and a Comparison with Kafka</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Metadata</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/databricks-semantic-layer/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building the Semantic Layer on Databricks — Analysis and Extensions</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Apache Ossie</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/apache-ossie/apache-ossie/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look at Apache Ossie</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/metadata/apache-ossie/ossie-ontology-spec/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Apache Ossie Ontology Specification (Chinese Translation)</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Compute Engines</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/daft-architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Tour of Daft&#39;s Architecture: From Python DataFrame to Swordfish</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/smallpond-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>smallpond source code notes: DataFrame, Ray and DuckDB</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/compute-engines/structured-streaming-platform-2018/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Real-Time Job Platform Built on Structured Streaming (2018 Old Blog)</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Observability &amp; ML Platform</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/observability-ml-platform/uber-michelangelo-prediction-logging/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Uber Michelangelo: Prediction Logging and Model Monitoring</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/observability-ml-platform/aliyun-aiops-challenge-2025/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Walkthrough of the Full-Score Solution for the 2025 Alibaba Cloud AIOps Challenge</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Opinions</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/data-infra/opinions/ai-native-data-value/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>AI Native Enterprises and the Reckoning for Big Data&#39;s Value</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent Infra</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Sandbox</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="12"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/sandbox/langgraph-code-agent-security/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Security of the LangGraph Code Agent</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Evaluation</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="13"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/paper-measuring-agents-in-production/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: Measuring Agents in Production</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/paper-mt-bench-chatbot-arena/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: MT-Bench and Chatbot Arena (LLM-as-a-Judge)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/evaluation/ultrarag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>UltraRAG: A Look at a RAG Evaluation Framework</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Synthetic Data</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="14"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/dataarc-syndata-toolkit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>DataArc-SynData-Toolkit: A Toolkit for Synthetic Data and Distillation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-datachef/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: DataChef, Generating Data Recipes Automatically with RL</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-astra/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: ASTRA, Automated Synthesis of Agent Trajectories and RL Environments</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/synthvision-medical-vqa/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>SynthVision: Reproducing and Experimenting with Synthetic Medical VQA Data</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/synthetic-data/paper-autoforge/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Paper: AutoForge, Automated Environment Synthesis for Agentic RL</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Post-training</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="15"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/ppo-grpo-dpo/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Deriving PPO, GRPO, and DPO</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/grpo-faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>GRPO FAQ Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/verl-grpo-pitfalls/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pitfalls I Hit While Training GRPO with veRL</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/distillation-ablation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Distillation Ablation: DeepSeek-R1 vs QwQ-32B as Teacher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/agent-lightning/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Notes on the Agent Lightning Project</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/pi-slime-shopsimulator/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Pi + Slime + ShopSimulator: Agent RL Training Experiment Report</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/agent-infra/post-training/rl-tic-tac-toe/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting Started with Reinforcement Learning: Tic-Tac-Toe</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>LLM</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="16"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Agent</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="17"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openmanus-source-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus Source Code Walkthrough (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openmanus-source-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OpenManus Source Code Walkthrough (Part 2)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/trae-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Exploring the Agent Era and a Breakdown of Trae Agent</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/langgraph-agent-tracing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LangGraph Agent Trajectory Recording and Distributed Tracing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/hf-agent-course-unit1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Hugging Face Agent Course Unit 1 Walkthrough</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/imo-solver-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>An Agent Framework for Solving IMO Problems</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/anthropic-long-running-harness/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Anthropic&#39;s Harness Design for Long-Running Agents</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/mcp-zero/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>MCP-Zero: An Approach to Calling Large Numbers of MCP Tools</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/clickhouse-mcp-server/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Building a ClickHouse MCP Server from Scratch</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/agentic-data-protocol/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Agentic Data Protocol (ADP) Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/long-context-multi-turn/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Solutions for Overly Long Context in Multi-Turn Conversations</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/prompt-engineering-outdated/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Is Prompt Engineering Outdated?</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/vanna-text2sql/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Vanna: A Look Inside a Veteran Text2SQL Implementation</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/agent/openai-data-agent/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look at OpenAI&#39;s Internal Data Agent</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>RAG</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="18"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/lightrag-source/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>LightRAG Source Code Deep Dive</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/faiss/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAISS Vector Search Study Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/deepsearcher/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Look Inside DeepSearcher</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/rag-long-doc-2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG Long-Form Breakdown (Part 2)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/rag-long-doc-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>RAG Long-Form Breakdown (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/rag/youtu-graphrag/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Youtu-GraphRAG Source Code Notes and Questions</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Model Basics</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="19"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/micrograd/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>micrograd Explained</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/nanogpt-1/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoGPT Explained (Part 1)</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/nanovlm/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>nanoVLM Study Notes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/diffusion-minimal-unet/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Getting Started with Diffusion: Starting from the Simplest UNet</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/model-basics/onetrans/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>OneTrans Study Notes</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Inference &amp; Deployment</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="20"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/en/llm/inference/vllm-inference-flow/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>A Quick Look at the vLLM Source Code (Part 1): The Inference Flow</span></a></li><li data-astro-cid-rmhv4bp6><a href="/en/llm/inference/voxemw-voice-avatar/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>VoxEMW: Architecture and Data Flow of a Real-Time Voice Digital Human</span></a></li></ul></details></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/en/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>About</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/dubin555" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><starlight-lang-select><label style="--sl-select-width: 7em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select language</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path fill-rule="evenodd" d="M8.516 3a.94.94 0 0 0-.941.94v1.15H2.94a.94.94 0 1 0 0 1.882h7.362a7.422 7.422 0 0 1-1.787 3.958 7.42 7.42 0 0 1-1.422-2.425.94.94 0 1 0-1.774.627 9.303 9.303 0 0 0 1.785 3.043 7.422 7.422 0 0 1-4.164 1.278.94.94 0 1 0 0 1.881 9.303 9.303 0 0 0 5.575-1.855 9.303 9.303 0 0 0 4.11 1.74l-.763 1.525a.968.968 0 0 0-.016.034l-1.385 2.77a.94.94 0 1 0 1.683.841l1.133-2.267h5.806l1.134 2.267a.94.94 0 0 0 1.683-.841l-1.385-2.769a.95.95 0 0 0-.018-.036l-3.476-6.951a.94.94 0 0 0-1.682 0l-1.82 3.639a7.423 7.423 0 0 1-3.593-1.256 9.303 9.303 0 0 0 2.27-5.203h1.894a.94.94 0 0 0 0-1.881H9.456V3.94A.94.94 0 0 0 8.516 3Zm6.426 11.794a1.068 1.068 0 0 1-.02.039l-.703 1.407h3.924l-1.962-3.924-1.24 2.478Z" clip-rule="evenodd"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="/zh/agent-infra/synthetic-data/synthvision-medical-vqa/" data-astro-cid-2z5xp7gb>简体中文</option><option value="/en/agent-infra/synthetic-data/synthvision-medical-vqa/" selected data-astro-cid-2z5xp7gb>English</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-lang-select></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-project-purpose-and-final-status" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. Project Purpose and Final Status</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-the-authors-public-approach-and-results" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. The Author’s Public Approach and Results</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-code-entry-points-and-actual-call-flow" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Code Entry Points and Actual Call Flow</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-storage-locations" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. Storage Locations</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-raw-data-processing-and-cleaning" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Raw Data Processing and Cleaning</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#51-one-command-runs" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.1 One-Command Runs</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#52-what-the-cleaning-actually-does" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.2 What the Cleaning Actually Does</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-what-the-annotation-model-generates" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. What the Annotation Model Generates</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-two-model-review" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. Two-Model Review</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#71-what-gets-reviewed" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.1 What Gets Reviewed</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#72-current-review-prompt" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.2 Current Review Prompt</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#73-100-record-end-to-end-smoke-test-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.3 100-Record End-to-End Smoke Test Results</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-azure-luna-requests-and-known-failures" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. Azure Luna Requests and Known Failures</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-qwen-deployment-and-inference-optimization-on-two-h100s" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. Qwen Deployment and Inference Optimization on Two H100s</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-training-data-conversion-and-qwen35-2b-fine-tuning" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. Training Data Conversion and Qwen3.5-2B Fine-Tuning</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-one-command-ablation-and-monitoring" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. One-Command Ablation and Monitoring</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-data-ablation-experiments" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. Data Ablation Experiments</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#121-experiment-design" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.1 Experiment Design</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#122-round-1-ablation-on-old-review-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.2 Round 1: Ablation on Old Review Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#123-round-2-luna-annotations-with-new-qwen-review" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.3 Round 2: Luna Annotations with New Qwen Review</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#124-limits-of-the-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.4 Limits of the Results</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-main-artifacts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. Main Artifacts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-conclusions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. Conclusions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-references" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. References</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#1-project-purpose-and-final-status" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>1. Project Purpose and Final Status</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#2-the-authors-public-approach-and-results" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>2. The Author’s Public Approach and Results</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#3-code-entry-points-and-actual-call-flow" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>3. Code Entry Points and Actual Call Flow</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#4-storage-locations" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>4. Storage Locations</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#5-raw-data-processing-and-cleaning" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>5. Raw Data Processing and Cleaning</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#51-one-command-runs" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.1 One-Command Runs</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#52-what-the-cleaning-actually-does" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>5.2 What the Cleaning Actually Does</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#6-what-the-annotation-model-generates" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>6. What the Annotation Model Generates</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#7-two-model-review" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>7. Two-Model Review</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#71-what-gets-reviewed" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.1 What Gets Reviewed</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#72-current-review-prompt" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.2 Current Review Prompt</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#73-100-record-end-to-end-smoke-test-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>7.3 100-Record End-to-End Smoke Test Results</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#8-azure-luna-requests-and-known-failures" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>8. Azure Luna Requests and Known Failures</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#9-qwen-deployment-and-inference-optimization-on-two-h100s" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>9. Qwen Deployment and Inference Optimization on Two H100s</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#10-training-data-conversion-and-qwen35-2b-fine-tuning" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>10. Training Data Conversion and Qwen3.5-2B Fine-Tuning</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#11-one-command-ablation-and-monitoring" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>11. One-Command Ablation and Monitoring</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#12-data-ablation-experiments" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>12. Data Ablation Experiments</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#121-experiment-design" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.1 Experiment Design</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#122-round-1-ablation-on-old-review-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.2 Round 1: Ablation on Old Review Results</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#123-round-2-luna-annotations-with-new-qwen-review" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.3 Round 2: Luna Annotations with New Qwen Review</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#124-limits-of-the-results" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>12.4 Limits of the Results</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#13-main-artifacts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>13. Main Artifacts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#14-conclusions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>14. Conclusions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#15-references" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>15. References</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>SynthVision: Reproducing and Experimenting with Synthetic Medical VQA Data</h1><p class="note-date" data-astro-cid-u72m6wot>Written on <time datetime="2026-08-31" data-astro-cid-u72m6wot>2026-08-31</time></p></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>In this post, “author results” come from the public blog post and the upstream repository; “local results” come from actual runs on the two H100 NVL GPUs in this machine. The two must not be mixed.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="1-project-purpose-and-final-status">1. Project Purpose and Final Status</h2><a class="sl-anchor-link" href="#1-project-purpose-and-final-status"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. Project Purpose and Final Status”</span></a></div>
+<p>SynthVision builds seed data from public medical images, has a vision-language model generate medical image Q&amp;A, has a second vision-language model review it independently, and finally uses the Q&amp;A that passed review to LoRA fine-tune a small vision-language model.</p>
+<p>The full pipeline is:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">四个公开医学数据集</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 提取原始图片和 caption/问答</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 校验图片并按图片内容去重</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; GPT-5.6 Luna 或本地 Qwen 生成完整标注</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 另一个模型审核完整标注和每一组问答</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 转换为 ShareGPT JSONL</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 双 H100 微调 Qwen3.5-2B</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 在 VQA-RAD、PathVQA、SLAKE 上评测</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="四个公开医学数据集  -> 提取原始图片和 caption/问答  -> 校验图片并按图片内容去重  -> GPT-5.6 Luna 或本地 Qwen 生成完整标注  -> 另一个模型审核完整标注和每一组问答  -> 转换为 ShareGPT JSONL  -> 双 H100 微调 Qwen3.5-2B  -> 在 VQA-RAD、PathVQA、SLAKE 上评测"><div></div></button></div></figure></div>
+<p>On this machine I have completed raw data processing, a 100-record end-to-end smoke test, the old full pipeline over 119,137 records, new-style Qwen review of the Luna half of the data, and two rounds of Qwen3.5-2B data ablation training. The latest round, where the review logic matches the training target, used 59,569 Luna annotations, of which 58,878 passed Qwen review; the fine-tuned results did not beat the base model.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="2-the-authors-public-approach-and-results">2. The Author’s Public Approach and Results</h2><a class="sl-anchor-link" href="#2-the-authors-public-approach-and-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. The Author’s Public Approach and Results”</span></a></div>
+<p>The author collected 119,137 medical images from four public datasets:</p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Source info</th>
+<th>Records</th>
+<th>Main modality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ROCO</td>
+<td>caption</td>
+<td>65,393</td>
+<td>Radiology</td>
+</tr>
+<tr>
+<td>MultiCaRe</td>
+<td>caption</td>
+<td>50,000</td>
+<td>Mixed clinical images</td>
+</tr>
+<tr>
+<td>PathVQA</td>
+<td>Q&amp;A</td>
+<td>3,430</td>
+<td>Pathology</td>
+</tr>
+<tr>
+<td>VQA-RAD</td>
+<td>Q&amp;A</td>
+<td>314</td>
+<td>Radiology</td>
+</tr>
+<tr>
+<td>Total</td>
+<td></td>
+<td>119,137</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The author shuffled the data with a fixed seed and split it in half. One half was generated by Qwen3.5-397B-A17B and reviewed by Kimi-K2.5; the other half was generated by Kimi-K2.5 and reviewed by Qwen3.5-397B-A17B. The author reports that 119,015 records went into annotation and 110,741 passed review, a pass rate of about 93%. The public post also states that the final training set has 118,995 records, which is larger than the number that passed review. The post doesn’t explain the difference, so my reproduction does not treat that number as a completion criterion.</p>
+<p>The author LoRA fine-tuned three small models, with these public results:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>VQA-RAD EM</th>
+<th>PathVQA EM</th>
+<th>SLAKE EM</th>
+<th>Mean EM</th>
+<th>vs. base model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3.5-2B</td>
+<td>0.5521</td>
+<td>0.4748</td>
+<td>0.6880</td>
+<td>0.5716</td>
+<td>+15.0%</td>
+</tr>
+<tr>
+<td>Qwen2.5-VL-3B</td>
+<td>0.5211</td>
+<td>0.3468</td>
+<td>0.6032</td>
+<td>0.4904</td>
+<td>+8.9%</td>
+</tr>
+<tr>
+<td>Ministral-3B</td>
+<td>0.4789</td>
+<td>0.3669</td>
+<td>0.5664</td>
+<td>0.4707</td>
+<td>+9.6%</td>
+</tr>
+</tbody>
+</table>
+<p>These are the author’s results, not results from my local reproduction.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="3-code-entry-points-and-actual-call-flow">3. Code Entry Points and Actual Call Flow</h2><a class="sl-anchor-link" href="#3-code-entry-points-and-actual-call-flow"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. Code Entry Points and Actual Call Flow”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Entry point</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Download data</td>
+<td><code dir="auto">scripts/download_datasets.py</code></td>
+<td>Download snapshots of the four Hugging Face datasets</td>
+</tr>
+<tr>
+<td>Clean and build seed data</td>
+<td><code dir="auto">scripts/process_data.sh</code></td>
+<td>Create the environment, download, call loaders, validate, dedupe, and write Parquet</td>
+</tr>
+<tr>
+<td>Dataset loaders</td>
+<td><code dir="auto">src/openmed/datasets/loaders/</code></td>
+<td>Read images, captions, and Q&amp;A from each dataset</td>
+</tr>
+<tr>
+<td>Unify and dedupe</td>
+<td><code dir="auto">src/openmed/datasets/unified.py</code></td>
+<td>Unify fields, dedupe by SHA-256 of image bytes, write Parquet shards</td>
+</tr>
+<tr>
+<td>End-to-end smoke test</td>
+<td><code dir="auto">scripts/run_full_smoke.sh</code></td>
+<td>Run generation, cross-review, and training data conversion on a given number of records</td>
+</tr>
+<tr>
+<td>Full generation and review</td>
+<td><code dir="auto">scripts/run_full_pipeline.sh</code></td>
+<td>Run the full 119,137-record pipeline and log progress</td>
+</tr>
+<tr>
+<td>Generation prompts</td>
+<td><code dir="auto">src/openmed/annotation/prompts.py</code></td>
+<td>Build annotation prompts based on the type of source info</td>
+</tr>
+<tr>
+<td>Local Qwen server</td>
+<td><code dir="auto">scripts/start_qwen_server.sh</code></td>
+<td>Start one vLLM model replica on a given H100</td>
+</tr>
+<tr>
+<td>Luna half review</td>
+<td><code dir="auto">scripts/run_luna_half_ablation.sh</code></td>
+<td>Review Luna annotations with two Qwen replicas, build ablation data, and start training</td>
+</tr>
+<tr>
+<td>Data ablation</td>
+<td><code dir="auto">scripts/run_data_ablation.sh</code></td>
+<td>Base model eval, per-group training, per-group eval, W&amp;B, Grafana, and final report</td>
+</tr>
+<tr>
+<td>Evaluation</td>
+<td><code dir="auto">scripts/evaluate.py</code></td>
+<td>Run the three benchmarks, save summaries and per-sample predictions</td>
+</tr>
+</tbody>
+</table>
+<p>For example, raw data processing is not a shell wrapper that just prints commands. The real call flow is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">scripts/process_data.sh</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; scripts/download_datasets.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; scripts/build_seeds.py</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; 四个数据集 loader</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; UnifiedMedDataset</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">-&gt; Parquet 分片</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="scripts/process_data.sh  -> scripts/download_datasets.py  -> scripts/build_seeds.py  -> 四个数据集 loader  -> UnifiedMedDataset  -> Parquet 分片"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="4-storage-locations">4. Storage Locations</h2><a class="sl-anchor-link" href="#4-storage-locations"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “4. Storage Locations”</span></a></div>
+<p>All large files live on mounted disks:</p>
+<table>
+<thead>
+<tr>
+<th>Content</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data processing environment</td>
+<td><code dir="auto">/nvme0/envs/synthvision-data/</code></td>
+</tr>
+<tr>
+<td>Training environment</td>
+<td><code dir="auto">/nvme0/envs/synthvision-training/</code></td>
+</tr>
+<tr>
+<td>Downloaded snapshots</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/downloads/</code></td>
+</tr>
+<tr>
+<td>Extracted raw images</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/raw/</code></td>
+</tr>
+<tr>
+<td>Cleaned seed Parquet</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/seeds/</code></td>
+</tr>
+<tr>
+<td>Annotation, review, and training JSONL</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/annotations/</code></td>
+</tr>
+<tr>
+<td>Ablation data</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/ablations-luna-half/</code></td>
+</tr>
+<tr>
+<td>Local model weights</td>
+<td><code dir="auto">/nvme0/models/</code></td>
+</tr>
+<tr>
+<td>Hugging Face cache</td>
+<td><code dir="auto">/nvme0/hf_cache/</code></td>
+</tr>
+<tr>
+<td>Training, eval, and reports</td>
+<td><code dir="auto">/nvme1/verl_outputs/synthvision/</code></td>
+</tr>
+<tr>
+<td>W&amp;B data</td>
+<td><code dir="auto">/nvme1/wandb/</code></td>
+</tr>
+</tbody>
+</table>
+<p>“Downloaded snapshots” and “raw images” are not the same thing. The snapshots hold the Parquet files, metadata, and image bytes published on Hugging Face; the raw image directory holds images the loaders extracted from the snapshots and validated, ready to be read directly. For example, training uses <code dir="auto">/nvme0/datasets/synthvision/raw/roco/...png</code> and doesn’t depend on the snapshot’s internal layout.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="5-raw-data-processing-and-cleaning">5. Raw Data Processing and Cleaning</h2><a class="sl-anchor-link" href="#5-raw-data-processing-and-cleaning"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5. Raw Data Processing and Cleaning”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="51-one-command-runs">5.1 One-Command Runs</h3><a class="sl-anchor-link" href="#51-one-command-runs"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.1 One-Command Runs”</span></a></div>
+<p>Download and process all data:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">cd</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">/home/azureuser/code/synthvision</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/process_data.sh</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="cd /home/azureuser/code/synthvision./scripts/process_data.sh"><div></div></button></div></figure></div>
+<p>Download only:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/process_data.sh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--download-only</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="./scripts/process_data.sh --download-only"><div></div></button></div></figure></div>
+<p>Reuse downloaded snapshots and reprocess all data:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/process_data.sh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--skip-download</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="./scripts/process_data.sh --skip-download"><div></div></button></div></figure></div>
+<p>Reuse snapshots and build a balanced sample of a given size, e.g. 200 records:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/process_data.sh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--skip-download</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--limit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">200</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="./scripts/process_data.sh --skip-download --limit 200"><div></div></button></div></figure></div>
+<p>Results with a size limit go to <code dir="auto">seeds-smoke</code> and don’t overwrite the full <code dir="auto">seeds</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="52-what-the-cleaning-actually-does">5.2 What the Cleaning Actually Does</h3><a class="sl-anchor-link" href="#52-what-the-cleaning-actually-does"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “5.2 What the Cleaning Actually Does”</span></a></div>
+<p>The repo’s data processing code performs these checks:</p>
+<ol>
+<li>Reads undecoded image bytes from the local Parquet instead of trusting old absolute image paths.</li>
+<li>Skips empty images, images Pillow can’t verify, and images that fail to save.</li>
+<li>Skips empty captions in ROCO and MultiCaRe, and strips leading/trailing whitespace from captions.</li>
+<li>Keeps the original question, answer, and answer type for PathVQA and VQA-RAD.</li>
+<li>Converts images into readable local files and records unified <code dir="auto">id</code>, <code dir="auto">source</code>, <code dir="auto">image_path</code>, <code dir="auto">modality</code>, caption, Q&amp;A, and metadata.</li>
+<li>Computes SHA-256 over the actual image bytes; only one record is kept per identical image.</li>
+<li>Builds into a temporary directory first and only replaces the real directory once every dataset succeeds and the Parquet is non-empty; the old results are renamed and kept.</li>
+</ol>
+<p>For example, if two records have different file names but identical image bytes, the SHA-256 is the same, so only one is kept. Conversely, if the path stays the same but the image content is replaced, the hash changes, so it won’t be mistaken for the old image.</p>
+<p>The full local run produced 120 Parquet shards with 119,137 records, and every image path exists; decoding a sample of 120 images gave 0 failures.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="6-what-the-annotation-model-generates">6. What the Annotation Model Generates</h2><a class="sl-anchor-link" href="#6-what-the-annotation-model-generates"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “6. What the Annotation Model Generates”</span></a></div>
+<p>The annotation model outputs six fields:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"caption"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">图像的简洁描述</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"report"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">完整的临床描述</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"conversations"</span><span style="--0:#D6DEEB;--1:#403F53">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"from"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">human</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"value"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">问题</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">},</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"from"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">assistant</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"value"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">答案</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">],</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"reasoning_chain"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">编号形式的分析过程</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"structured_findings"</span><span style="--0:#D6DEEB;--1:#403F53">: {</span><span style="--0:#7FDBCA;--1:#096E72">"finding_name"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#FF6A83;--1:#A24848">true</span><span style="--0:#D6DEEB;--1:#403F53">},</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"difficulty"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">intermediate</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="{  &quot;caption&quot;: &quot;图像的简洁描述&quot;,  &quot;report&quot;: &quot;完整的临床描述&quot;,  &quot;conversations&quot;: [    {&quot;from&quot;: &quot;human&quot;, &quot;value&quot;: &quot;问题&quot;},    {&quot;from&quot;: &quot;assistant&quot;, &quot;value&quot;: &quot;答案&quot;}  ],  &quot;reasoning_chain&quot;: &quot;编号形式的分析过程&quot;,  &quot;structured_findings&quot;: {&quot;finding_name&quot;: true},  &quot;difficulty&quot;: &quot;intermediate&quot;}"><div></div></button></div></figure></div>
+<p>When the source data has a caption, the model generates five Q&amp;A pairs covering visible findings, mechanism, differential diagnosis, urgency, and follow-up. When the source data has Q&amp;A, the model keeps the existing Q&amp;A verbatim and adds four more pairs on mechanism, differential diagnosis, prognosis, and management.</p>
+<p>During training, only the assistant tokens in <code dir="auto">conversations</code> contribute to the cross-entropy loss. The caption, report, reasoning chain, structured findings, and difficulty don’t contribute to training loss directly; their role is to give the reviewer model the context of the whole annotation, helping it catch contradictions between the Q&amp;A and the medical description.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="7-two-model-review">7. Two-Model Review</h2><a class="sl-anchor-link" href="#7-two-model-review"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7. Two-Model Review”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="71-what-gets-reviewed">7.1 What Gets Reviewed</h3><a class="sl-anchor-link" href="#71-what-gets-reviewed"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.1 What Gets Reviewed”</span></a></div>
+<p>The old implementation only reviewed the image caption, yet used the unreviewed conversations for training, so the review target didn’t match the training target. The new implementation shows the reviewer model all of the following:</p>
+<ul>
+<li>the original image;</li>
+<li>the original caption, Q&amp;A, labels, and metadata;</li>
+<li>the generated caption, report, structured findings, reasoning chain, and difficulty;</li>
+<li>every candidate training Q&amp;A pair.</li>
+</ul>
+<p>Review has two parts: first decide whether the annotation as a whole is trustworthy, then judge each Q&amp;A pair individually. A record passes only if the whole annotation is valid, every Q&amp;A pair is valid, the returned structure is complete, <code dir="auto">consistent=true</code>, and the lowest confidence across the overall review, the annotation review, and every pair review is at least 0.7. The 0.7 threshold is the one the author used.</p>
+<p>For example, suppose the image and report both support “pleural effusion”, but one Q&amp;A pair claims the patient has already had surgery. Even if the caption is correct, that pair is rejected for inventing a patient treatment history, and the whole record is kept out of the training set.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="72-current-review-prompt">7.2 Current Review Prompt</h3><a class="sl-anchor-link" href="#72-current-review-prompt"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.2 Current Review Prompt”</span></a></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">You are independently reviewing a generated medical-image annotation. Examine the</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">image, the source context, the generated annotation, and every candidate Q&amp;A pair.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">The conversations will be used directly as supervised fine-tuning targets.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Source context:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">{原始标签、caption、问答和 metadata}</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Generated annotation:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">{caption、report、structured findings、reasoning chain 和 difficulty}</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Candidate Q&amp;A pairs:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">{带 pair_index 的全部训练问答}</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">First review the generated caption, report, structured findings, reasoning chain, and</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">difficulty as one annotation. They must be medically plausible, internally consistent,</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">grounded in the image and source context, and free of invented patient-specific facts.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">The generated fields are supporting evidence for consistency checks, not ground truth;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">when they conflict with the image or source context, trust the image and source context.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Review every pair separately. A pair is valid only when: (1) the answer directly answers</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">the question; (2) image-specific claims are supported by the image and source context;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">(3) general medical claims are medically correct; (4) it does not contradict the source</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">context or another pair; and (5) it does not invent patient-specific history,</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">demographics, measurements, test results, treatment, or outcome. Do not reject correct</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">general medical knowledge merely because it is not directly visible, but reject it when</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">it depends on an image diagnosis that is not supported. Source-dataset pairs may have</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">short answers and must not be rejected merely for being short.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Use the generated annotation to check whether each conversation is consistent with the</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">rest of the annotation, while still grounding the final judgment in the image and source</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">context.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Return ONLY one JSON object containing annotation_review, consistent, confidence,</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">reason, discrepancies, and exactly one qa_reviews item for every pair.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="You are independently reviewing a generated medical-image annotation. Examine theimage, the source context, the generated annotation, and every candidate Q&amp;A pair.The conversations will be used directly as supervised fine-tuning targets.Source context:{原始标签、caption、问答和 metadata}Generated annotation:{caption、report、structured findings、reasoning chain 和 difficulty}Candidate Q&amp;A pairs:{带 pair_index 的全部训练问答}First review the generated caption, report, structured findings, reasoning chain, anddifficulty as one annotation. They must be medically plausible, internally consistent,grounded in the image and source context, and free of invented patient-specific facts.The generated fields are supporting evidence for consistency checks, not ground truth;when they conflict with the image or source context, trust the image and source context.Review every pair separately. A pair is valid only when: (1) the answer directly answersthe question; (2) image-specific claims are supported by the image and source context;(3) general medical claims are medically correct; (4) it does not contradict the sourcecontext or another pair; and (5) it does not invent patient-specific history,demographics, measurements, test results, treatment, or outcome. Do not reject correctgeneral medical knowledge merely because it is not directly visible, but reject it whenit depends on an image diagnosis that is not supported. Source-dataset pairs may haveshort answers and must not be rejected merely for being short.Use the generated annotation to check whether each conversation is consistent with therest of the annotation, while still grounding the final judgment in the image and sourcecontext.Return ONLY one JSON object containing annotation_review, consistent, confidence,reason, discrepancies, and exactly one qa_reviews item for every pair."><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="73-100-record-end-to-end-smoke-test-results">7.3 100-Record End-to-End Smoke Test Results</h3><a class="sl-anchor-link" href="#73-100-record-end-to-end-smoke-test-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “7.3 100-Record End-to-End Smoke Test Results”</span></a></div>
+<p>The 100-record smoke test takes 25 records from each of the four sources; Luna and Qwen each generate 50, which are then reviewed by the other model. All 100 completed generation and full review: 77 passed, 23 failed, and 77 were written to the training JSONL.</p>
+<p>Files for manual inspection:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">/nvme0/datasets/synthvision/annotations/smoke-100/human_review.csv</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">/nvme0/datasets/synthvision/annotations/smoke-100/human_review.jsonl</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="/nvme0/datasets/synthvision/annotations/smoke-100/human_review.csv/nvme0/datasets/synthvision/annotations/smoke-100/human_review.jsonl"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="8-azure-luna-requests-and-known-failures">8. Azure Luna Requests and Known Failures</h2><a class="sl-anchor-link" href="#8-azure-luna-requests-and-known-failures"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “8. Azure Luna Requests and Known Failures”</span></a></div>
+<p>Azure requests currently get an Entra token from an existing <code dir="auto">az login</code>, send base64 images through the Chat Completions API, and request JSON object output. Concurrency control uses standard additive increase, multiplicative decrease: start at concurrency 4; add 1 step by step after consecutive successes; halve immediately on HTTP 429. The ceiling is controlled by <code dir="auto">--azure-workers</code>, with a default of 32 for full runs.</p>
+<p>For example, with a ceiling of 16 and consecutive 429s, the limit goes:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">16 -&gt; 8 -&gt; 4 -&gt; 2 -&gt; 1</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="16 -> 8 -> 4 -> 2 -> 1"><div></div></button></div></figure></div>
+<p>The current implementation tries each request at most three times, with the two retries waiting 2 and 4 seconds respectively. It doesn’t read the server’s <code dir="auto">Retry-After</code>, so the wait may be shorter than Azure’s rate-limit window. Another known issue: HTTP 200 only means the request succeeded; it doesn’t guarantee that <code dir="auto">message.content</code> is non-empty valid JSON. The current logs don’t fully keep the raw content, finish reason, refusal, or content-filter fields, so old failures can’t be broken down further into truncated output, refusal, filtering, or transient empty responses.</p>
+<p>In the old full pipeline run on 2026-08-27, 76 Luna reviews never completed: 3 ended with a 429 on the last attempt and 73 ended with a JSON parse error. These 76 were not rerun.</p>
+<p>As recorded on 2026-08-21, GPT-5.6 Luna Global Standard pricing was $0.20 per million input tokens and $1.20 per million output tokens; the deployment quota at the time was 100 RPM and 100,000 TPM. Prices and quotas change, so check Azure again before running.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="9-qwen-deployment-and-inference-optimization-on-two-h100s">9. Qwen Deployment and Inference Optimization on Two H100s</h2><a class="sl-anchor-link" href="#9-qwen-deployment-and-inference-optimization-on-two-h100s"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “9. Qwen Deployment and Inference Optimization on Two H100s”</span></a></div>
+<p>This machine does not split one 27B model across two GPUs; instead each GPU loads a full replica of <code dir="auto">Qwen3.6-27B-FP8</code>:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">GPU 0 -&gt; 模型副本 -&gt; 127.0.0.1:8100</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">GPU 1 -&gt; 模型副本 -&gt; 127.0.0.1:8101</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">客户端按请求编号轮流选择两个 endpoint</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="GPU 0 -> 模型副本 -> 127.0.0.1:8100GPU 1 -> 模型副本 -> 127.0.0.1:8101客户端按请求编号轮流选择两个 endpoint"><div></div></button></div></figure></div>
+<p>The production configuration:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Per-GPU <code dir="auto">max-num-seqs</code></td>
+<td>64</td>
+<td>Limits how many sequences one vLLM engine schedules at once</td>
+</tr>
+<tr>
+<td>Total client concurrency</td>
+<td>112</td>
+<td>Combined request concurrency across both replicas</td>
+</tr>
+<tr>
+<td><code dir="auto">max-num-batched-tokens</code></td>
+<td>16,384</td>
+<td>Limits the total tokens in one scheduling step</td>
+</tr>
+<tr>
+<td>CUDA Graph</td>
+<td>On</td>
+<td>Replays captured GPU operations, reducing CPU and kernel launch overhead</td>
+</tr>
+<tr>
+<td>Async Scheduling</td>
+<td>On</td>
+<td>Lets the GPU keep running the current step while the CPU prepares the next one</td>
+</tr>
+<tr>
+<td>DeepGEMM</td>
+<td>Off</td>
+<td>Startup self-check fails after compilation in the current environment</td>
+</tr>
+<tr>
+<td>Image passing</td>
+<td><code dir="auto">file://</code></td>
+<td>Avoids Base64 encoding and larger HTTP request bodies</td>
+</tr>
+<tr>
+<td>Multimodal processor cache</td>
+<td>Off</td>
+<td>Every request has a different image, so preprocessing results are almost never reusable</td>
+</tr>
+</tbody>
+</table>
+<p>End-to-end measurements on the same batch of 200 requests, each generating at most 4,096 tokens:</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>Total time</th>
+<th>Requests/min</th>
+<th>Output tokens/s</th>
+<th>P95</th>
+<th>Failures</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base64, total concurrency 4</td>
+<td>854.10 s</td>
+<td>14.05</td>
+<td>204.51</td>
+<td>20.90 s</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code dir="auto">file://</code>, total concurrency 112</td>
+<td>63.13 s</td>
+<td>190.08</td>
+<td>2,776.54</td>
+<td>38.63 s</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Overall throughput went up about 13.5x, but per-request P95 increased because more requests sit in the queue at once. <code dir="auto">file://</code> by itself is only 0.39% faster than Base64; most of the speedup comes from higher concurrency, CUDA Graph, and Async Scheduling.</p>
+<p>Single-factor comparisons:</p>
+<table>
+<thead>
+<tr>
+<th>Comparison</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CUDA Graph vs. forced eager</td>
+<td>44.23 s vs. 133.13 s; the CUDA Graph path is 3.01x faster</td>
+</tr>
+<tr>
+<td>Async Scheduling on vs. off</td>
+<td>44.23 s vs. 54.15 s; about 22% higher throughput with it on</td>
+</tr>
+<tr>
+<td>Batch tokens 16,384 vs. 32,768</td>
+<td>30.64 s vs. 38.14 s; 16,384 is faster for the current workload</td>
+</tr>
+<tr>
+<td>Total client concurrency 112 vs. 128</td>
+<td>21.84 s vs. 22.49 s; 128 is already starting to drop</td>
+</tr>
+</tbody>
+</table>
+<p>The prefix cache hit rate in the logs is 0% because every request has a different image and prompt. That doesn’t mean the KV cache isn’t working; the KV cache is still used to avoid recomputing the whole history for every new token. The current benchmark didn’t collect average or peak KV cache usage, so I can’t give a KV cache hit rate.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="10-training-data-conversion-and-qwen35-2b-fine-tuning">10. Training Data Conversion and Qwen3.5-2B Fine-Tuning</h2><a class="sl-anchor-link" href="#10-training-data-conversion-and-qwen35-2b-fine-tuning"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “10. Training Data Conversion and Qwen3.5-2B Fine-Tuning”</span></a></div>
+<p>Training records use the ShareGPT format:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"id"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">roco_123</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"image"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">/nvme0/datasets/synthvision/raw/roco/example.png</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"conversations"</span><span style="--0:#D6DEEB;--1:#403F53">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"from"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">human</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"value"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">&lt;image&gt;</span><span style="--0:#F78C6C;--1:#AA0982">\n</span><span style="--0:#C789D6;--1:#7C5686">问题</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">},</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"from"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">gpt</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"value"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">答案</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="{  &quot;id&quot;: &quot;roco_123&quot;,  &quot;image&quot;: &quot;/nvme0/datasets/synthvision/raw/roco/example.png&quot;,  &quot;conversations&quot;: [    {&quot;from&quot;: &quot;human&quot;, &quot;value&quot;: &quot;<image>\n问题&quot;},    {&quot;from&quot;: &quot;gpt&quot;, &quot;value&quot;: &quot;答案&quot;}  ]}"><div></div></button></div></figure></div>
+<p>Fixed training configuration for Qwen3.5-2B:</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base model</td>
+<td><code dir="auto">Qwen/Qwen3.5-2B</code></td>
+</tr>
+<tr>
+<td>LoRA rank / alpha / dropout</td>
+<td>64 / 64 / 0.05</td>
+</tr>
+<tr>
+<td>LoRA modules</td>
+<td>q, k, v, o, gate, up, down projection</td>
+</tr>
+<tr>
+<td>Per-GPU batch size</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Number of GPUs</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Gradient accumulation</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Effective batch size</td>
+<td>64</td>
+</tr>
+<tr>
+<td>learning rate</td>
+<td>1e-4</td>
+</tr>
+<tr>
+<td>warmup ratio</td>
+<td>0.1</td>
+</tr>
+<tr>
+<td>weight decay</td>
+<td>0.01</td>
+</tr>
+<tr>
+<td>Max optimizer steps</td>
+<td>350</td>
+</tr>
+<tr>
+<td>Precision</td>
+<td>bf16</td>
+</tr>
+<tr>
+<td>seed / data seed</td>
+<td>42 / 42</td>
+</tr>
+</tbody>
+</table>
+<p>One optimizer step consumes 64 sample slots:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">每卡 4 × 2 张 GPU × 梯度累积 8 = 64</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="每卡 4 × 2 张 GPU × 梯度累积 8 = 64"><div></div></button></div></figure></div>
+<p>350 steps consume exactly 22,400 sample slots. So each ablation group uses 22,400 unique records, so every record is used exactly once and every group gets the same amount of training compute.</p>
+<p>Training uses DDP: two processes each load the full Qwen3.5-2B on one H100, the base weights are frozen, and only LoRA parameter gradients are synchronized. Labels for image, system, user, and padding tokens are all set to <code dir="auto">-100</code>, so only assistant reply tokens contribute to the loss.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="11-one-command-ablation-and-monitoring">11. One-Command Ablation and Monitoring</h2><a class="sl-anchor-link" href="#11-one-command-ablation-and-monitoring"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “11. One-Command Ablation and Monitoring”</span></a></div>
+<p>The full command for the Luna half data is:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">cd</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">/home/azureuser/code/synthvision</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/run_luna_half_ablation.sh</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="cd /home/azureuser/code/synthvision./scripts/run_luna_half_ablation.sh"><div></div></button></div></figure></div>
+<p>It runs, in order: start two local Qwen replicas, review the Luna annotations, build two 22,400-record datasets, evaluate the base model, train and evaluate two LoRA groups, write to W&amp;B and Prometheus, and generate the final report.</p>
+<p>To train directly on existing ablation data:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/run_data_ablation.sh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">\</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#82AAFF;--1:#3B61B0">--manifest</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">configs/data_ablations_luna_half.tsv</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="./scripts/run_data_ablation.sh \  --manifest configs/data_ablations_luna_half.tsv"><div></div></button></div></figure></div>
+<p>To only check inputs and the full commands without starting training:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/run_data_ablation.sh</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">\</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#82AAFF;--1:#3B61B0">--manifest</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">configs/data_ablations_luna_half.tsv</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">\</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#82AAFF;--1:#3B61B0">--dry-run</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="./scripts/run_data_ablation.sh \  --manifest configs/data_ablations_luna_half.tsv \  --dry-run"><div></div></button></div></figure></div>
+<p>To start the monitoring stack:</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">终端窗口</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./scripts/start_monitoring.sh</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="./scripts/start_monitoring.sh"><div></div></button></div></figure></div>
+<p>Grafana shows loss, learning rate, gradient norm, sample and token throughput, step time, GPU utilization, memory, power, and temperature. W&amp;B stores runs, hyperparameters, training curves, and eval artifacts. Local files are always the final source of truth for auditing:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">metrics/train_metrics.jsonl</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">metrics/train_summary.json</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">metrics/eval_summary.json</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">metrics/eval_predictions.jsonl</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="metrics/train_metrics.jsonlmetrics/train_summary.jsonmetrics/eval_summary.jsonmetrics/eval_predictions.jsonl"><div></div></button></div></figure></div>
+<p>The common Prometheus labels are <code dir="auto">project</code>, <code dir="auto">experiment_group</code>, <code dir="auto">run_id</code>, <code dir="auto">data_variant</code>, <code dir="auto">seed</code>, and <code dir="auto">model</code>. <code dir="auto">global_step</code> is a Gauge value, not a label, to avoid creating a large number of time series.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="12-data-ablation-experiments">12. Data Ablation Experiments</h2><a class="sl-anchor-link" href="#12-data-ablation-experiments"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12. Data Ablation Experiments”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="121-experiment-design">12.1 Experiment Design</h3><a class="sl-anchor-link" href="#121-experiment-design"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12.1 Experiment Design”</span></a></div>
+<p>All experiments fix the base model, LoRA parameters, effective batch size, 350 steps, seed, and evaluation method; only the training data changes. The eval prompt appends:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Answer with a single word or short phrase.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="Answer with a single word or short phrase."><div></div></button></div></figure></div>
+<p>Generation uses temperature 0 and at most 32 new tokens. For each of the three eval sets I record Exact Match, Token F1, and ROUGE-L; for PathVQA I also record closed Exact Match and open Token F1/ROUGE-L separately.</p>
+<p>Exact Match requires the normalized model answer to be identical to the reference answer. For example, if the reference is <code dir="auto">yes</code>, answering <code dir="auto">yes</code> scores 1 and answering <code dir="auto">yes, there is</code> scores 0. Token F1 measures token overlap between answers; ROUGE-L uses the longest common subsequence to measure order-preserving text overlap.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="122-round-1-ablation-on-old-review-results">12.2 Round 1: Ablation on Old Review Results</h3><a class="sl-anchor-link" href="#122-round-1-ablation-on-old-review-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12.2 Round 1: Ablation on Old Review Results”</span></a></div>
+<p>Round 1 compares three groups of 22,400 records each: unfiltered, passed old review, and rejected by old review:</p>
+<table>
+<thead>
+<tr>
+<th>Data version</th>
+<th>Macro EM</th>
+<th>Macro Token F1</th>
+<th>Macro ROUGE-L</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base model</td>
+<td>0.499320</td>
+<td>0.532829</td>
+<td>0.531619</td>
+</tr>
+<tr>
+<td>Unfiltered</td>
+<td>0.487490</td>
+<td>0.526929</td>
+<td>0.524834</td>
+</tr>
+<tr>
+<td>Passed old review</td>
+<td>0.483008</td>
+<td>0.521267</td>
+<td>0.519246</td>
+</tr>
+<tr>
+<td>Rejected by old review</td>
+<td>0.476344</td>
+<td>0.512404</td>
+<td>0.510585</td>
+</tr>
+</tbody>
+</table>
+<p>Paired bootstrap used 10,000 resamples with seed 42. The 95% CI for EM of “passed old review minus unfiltered” is <code dir="auto">[-0.013030, 0.003934]</code>; for “passed old review minus rejected by old review” it is <code dir="auto">[-0.003206, 0.016651]</code>. Both intervals contain 0, so a single training run can’t show that old review filtering reliably helps or hurts.</p>
+<p>Investigation confirmed: all three groups finished 350 steps; record counts, unique IDs, image paths, eval samples, and ordering are consistent; VQA-RAD was excluded from training data; and in evaluation over 99.65% of the model’s answers were five words or fewer. So the score drop isn’t because the model ignored the short-answer prompt; it’s because the content of the answers changed.</p>
+<p>The old review only checked the image caption and never reviewed, pair by pair, the conversations actually used for training. That was the most direct data quality gap in round 1.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="123-round-2-luna-annotations-with-new-qwen-review">12.3 Round 2: Luna Annotations with New Qwen Review</h3><a class="sl-anchor-link" href="#123-round-2-luna-annotations-with-new-qwen-review"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12.3 Round 2: Luna Annotations with New Qwen Review”</span></a></div>
+<p>The new data uses only the 59,569 records generated by Luna and reviewed by Qwen:</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Total Luna annotations</td>
+<td>59,569</td>
+</tr>
+<tr>
+<td>Passed Qwen review</td>
+<td>58,878</td>
+</tr>
+<tr>
+<td>Failed Qwen review</td>
+<td>691</td>
+</tr>
+<tr>
+<td>Pass rate</td>
+<td>98.84%</td>
+</tr>
+</tbody>
+</table>
+<p>98.84% only means Qwen judged them as passing under the current prompt; it is not a human-verified accuracy. An earlier control check on 12 original samples, 12 with clearly tampered answers, and 12 with swapped images gave 12/12, 0/12, and 0/12 respectively. That shows the review pipeline can catch obvious errors, but it doesn’t prove it catches every subtle medical error.</p>
+<p>The ablation builds two groups from the data with VQA-RAD excluded:</p>
+<table>
+<thead>
+<tr>
+<th>Data version</th>
+<th>Count</th>
+<th>How it was built</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">unfiltered_luna</code></td>
+<td>22,400</td>
+<td>Fixed-seed sample, not filtered by review verdict; 253 of them failed review</td>
+</tr>
+<tr>
+<td><code dir="auto">validated_luna</code></td>
+<td>22,400</td>
+<td>Keeps the passing records from the same sample, and replaces the 253 failing records with passing records that have the same category fields and the closest assistant token length</td>
+</tr>
+</tbody>
+</table>
+<p>The two groups have identical counts by source, annotation model, review model, modality, and difficulty; total assistant tokens are 5,308,800 and 5,308,803. The groups differ by only 253 records, an overlap of about 98.87%, so the ceiling on any filtering effect was likely small to begin with.</p>
+<p>Training and evaluation are both complete:</p>
+<table>
+<thead>
+<tr>
+<th>Data version</th>
+<th>Macro EM</th>
+<th>Macro Token F1</th>
+<th>Macro ROUGE-L</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base model</td>
+<td>0.501129</td>
+<td>0.534722</td>
+<td>0.533527</td>
+</tr>
+<tr>
+<td>Luna unfiltered</td>
+<td>0.428674</td>
+<td>0.472355</td>
+<td>0.469526</td>
+</tr>
+<tr>
+<td>Luna passed review</td>
+<td>0.446912</td>
+<td>0.485011</td>
+<td>0.482150</td>
+</tr>
+</tbody>
+</table>
+<p>EM per dataset:</p>
+<table>
+<thead>
+<tr>
+<th>Data version</th>
+<th>VQA-RAD</th>
+<th>PathVQA</th>
+<th>SLAKE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base model</td>
+<td>0.558758</td>
+<td>0.381009</td>
+<td>0.563619</td>
+</tr>
+<tr>
+<td>Luna unfiltered</td>
+<td>0.454545</td>
+<td>0.362107</td>
+<td>0.469369</td>
+</tr>
+<tr>
+<td>Luna passed review</td>
+<td>0.476718</td>
+<td>0.364489</td>
+<td>0.499529</td>
+</tr>
+</tbody>
+</table>
+<p>Data that passed the new review beats unfiltered data of the same size: macro EM up 0.018238, Token F1 up 0.012656, ROUGE-L up 0.012624. But it’s still below the base model: macro EM down 0.054217, Token F1 down 0.049711, ROUGE-L down 0.051377.</p>
+<p>So this experiment supports the direction “per-pair review is better than no review”, but it does not support the conclusion “fine-tuning on Luna annotations improves the base model”. Under the current training setup, fine-tuning on Luna data lowered the overall metrics on all three benchmarks.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="124-limits-of-the-results">12.4 Limits of the Results</h3><a class="sl-anchor-link" href="#124-limits-of-the-results"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “12.4 Limits of the Results”</span></a></div>
+<p>Each data version in this round was trained with only one seed, so training randomness isn’t covered. The two groups also overlap heavily, so the 0.0182 EM difference needs multi-seed repeated training and paired confidence intervals before it can be called stable. On the other hand, the synthetic assistant replies average about 237 tokens, while the benchmarks mostly ask for a single word or phrase; even if the eval prompt constrains output length, the training target distribution still differs from the eval target distribution.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="13-main-artifacts">13. Main Artifacts</h2><a class="sl-anchor-link" href="#13-main-artifacts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “13. Main Artifacts”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Full cleaned seeds</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/seeds/</code></td>
+</tr>
+<tr>
+<td>Old full pipeline summary</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/annotations/full/</code></td>
+</tr>
+<tr>
+<td>New review results for Luna half</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/annotations/luna-half-v2/</code></td>
+</tr>
+<tr>
+<td>Luna ablation data</td>
+<td><code dir="auto">/nvme0/datasets/synthvision/ablations-luna-half/</code></td>
+</tr>
+<tr>
+<td>Luna ablation training, eval, and reports</td>
+<td><code dir="auto">/nvme1/verl_outputs/synthvision/data-ablations/luna-half-v2/</code></td>
+</tr>
+<tr>
+<td>Raw local Qwen benchmark results</td>
+<td><code dir="auto">/nvme1/verl_outputs/synthvision/qwen-benchmark/</code></td>
+</tr>
+<tr>
+<td>Training monitoring data</td>
+<td><code dir="auto">/nvme1/wandb/</code>, <code dir="auto">/nvme1/monitoring/</code></td>
+</tr>
+</tbody>
+</table>
+<p>The 88,330 passing records in the old full-run directory come from the old review process and should not be lumped together with the new-review Luna half data. The full report for the latest Luna ablation is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">/nvme1/verl_outputs/synthvision/data-ablations/luna-half-v2/report/ablation_report.md</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">/nvme1/verl_outputs/synthvision/data-ablations/luna-half-v2/report/ablation_report.json</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="复制到剪贴板" data-copied="复制成功！" data-code="/nvme1/verl_outputs/synthvision/data-ablations/luna-half-v2/report/ablation_report.md/nvme1/verl_outputs/synthvision/data-ablations/luna-half-v2/report/ablation_report.json"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="14-conclusions">14. Conclusions</h2><a class="sl-anchor-link" href="#14-conclusions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “14. Conclusions”</span></a></div>
+<ol>
+<li>The repo now has complete code covering Hugging Face raw snapshots, image validation and SHA-256 dedup, two-model generation and review, ShareGPT conversion, dual-H100 LoRA, evaluation on three benchmarks, and visual monitoring.</li>
+<li>Most of the local Qwen throughput gain comes from two replicas, high concurrency, CUDA Graph, and Async Scheduling; <code dir="auto">file://</code> mainly cuts encoding and transfer overhead and on its own makes only a small difference in time.</li>
+<li>The old review didn’t check the Q&amp;A that actually contributes to the loss, so old filtering results say nothing direct about training Q&amp;A quality.</li>
+<li>The new Qwen review checks the full annotation and reviews conversations pair by pair. Reviewed Luna data beats unfiltered Luna data, but both are clearly below the base model.</li>
+<li>As of 2026-08-31, my local experiments have not reproduced the author’s reported Qwen3.5-2B improvement; with the current data, 350 steps, and a single seed, fine-tuning on Luna annotations did not improve overall results on the three benchmarks.</li>
+</ol>
+<div class="sl-heading-wrapper level-h2"><h2 id="15-references">15. References</h2><a class="sl-anchor-link" href="#15-references"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “15. References”</span></a></div>
+<ul>
+<li>Author’s blog: <a href="https://huggingface.co/blog/OpenMed/synthvision">https://huggingface.co/blog/OpenMed/synthvision</a></li>
+<li>Upstream seed data: <a href="https://huggingface.co/datasets/OpenMed/synthvision-seeds">https://huggingface.co/datasets/OpenMed/synthvision-seeds</a></li>
+<li>Upstream training data: <a href="https://huggingface.co/datasets/OpenMed/synthvision-training">https://huggingface.co/datasets/OpenMed/synthvision-training</a></li>
+<li>Upstream Qwen3.5-2B model: <a href="https://huggingface.co/OpenMed/Qwen3.5-2B-MedVL">https://huggingface.co/OpenMed/Qwen3.5-2B-MedVL</a></li>
+<li>W&amp;B environment variables: <a href="https://docs.wandb.ai/models/track/environment-variables">https://docs.wandb.ai/models/track/environment-variables</a></li>
+<li>W&amp;B offline sync: <a href="https://docs.wandb.ai/support/models/articles/is-it-possible-to-save-metrics-offline-a">https://docs.wandb.ai/support/models/articles/is-it-possible-to-save-metrics-offline-a</a></li>
+<li>W&amp;B Public API: <a href="https://docs.wandb.ai/models/track/public-api-guide">https://docs.wandb.ai/models/track/public-api-guide</a></li>
+</ul>
+</div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/en/agent-infra/synthetic-data/paper-astra/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Paper: ASTRA, Automated Synthesis of Agent Trajectories and RL Environments</span></span></a><a href="/en/agent-infra/synthetic-data/paper-autoforge/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Paper: AutoForge, Automated Environment Synthesis for Agentic RL</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
